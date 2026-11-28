@@ -17,7 +17,7 @@ from streamlit_app.ledger import TABLES, empty_workspace, backup_bytes, restore_
 from streamlit_app.sheets_sync import load_workspace, save_workspace
 from streamlit_app.template import apply_template, load_template, mapping_table
 
-APP_VERSION='2.0.2 · 2026-11-28'
+APP_VERSION='2.1.0 · 2026-11-28'
 st.set_page_config(page_title='Rebalance · 자산배분',page_icon='◈',layout='wide')
 st.markdown('<style>'+Path(__file__).with_name('streamlit_app').joinpath('theme.css').read_text()+'</style>',unsafe_allow_html=True)
 
@@ -73,7 +73,7 @@ def find(query,market,mode):return m.search(query,market,mode)
 
 def refresh(day):
     v,errors=m.valuation(st.session_state.holdings,day,prices)
-    st.session_state.valued={'date':str(day),'view':v,'errors':errors}
+    st.session_state.valued={'date':str(day),'view':v,'errors':errors,'loaded_at':datetime.now(ZoneInfo('Asia/Seoul'))}
 
 def persist():
     """Save to Sheets when connected; returns an error message or None."""
@@ -163,47 +163,62 @@ if page in ['홈','월말 리밸런싱']:
 def go_rebalance():st.session_state.page='월말 리밸런싱'
 def home_view(name):st.session_state.home_view=name
 
-def monthly_chart(data,by,year):
-    """100% stacked bar per month (1–12), validated stacking order, 2px white gaps, total (억) above each bar."""
+def go_cashflows():st.session_state.page='내 자산';st.session_state.show_cf=True
+
+def monthly_chart(data,by,year,picked=None):
+    """100% stacked bar per month (1–12), validated stacking order, 2px white gaps, total (억) above each bar.
+    The picked month gets a dark outline and a bold axis label."""
     order=ui.STRATEGY_ORDER if by=='strategy' else ui.ASSET_ORDER
     keys=[k for k in order if k in set(data.key)]+[k for k in dict.fromkeys(data.key) if k not in order]
-    months=[pd.Period(f'{year}-{i:02d}','M') for i in range(1,13)];labels=[f'{i}월' for i in range(1,13)]
+    months=[pd.Period(f'{year}-{i:02d}','M') for i in range(1,13)];labels=[str(i) for i in range(1,13)]
     totals=data.groupby('month').value.sum().reindex(months)
+    edge=['#191F28' if mo==picked else '#fff' for mo in months];width=[2.5 if mo==picked else 2 for mo in months]
     fig=go.Figure()
     for k in keys:
         d=data[data.key.eq(k)].groupby('month').value.sum().reindex(months)
         name=f'{data.loc[data.key.eq(k),"account"].iloc[-1]} {k}' if by=='strategy' and k in set(data.key) else k
         color=ui.strategy_color(k) if by=='strategy' else ui.asset_color(k)
-        fig.add_bar(x=labels,y=d.values,name=name,marker=dict(color=color,line=dict(color='#fff',width=2)),customdata=(d/totals*100).values,
-                    hovertemplate='%{x} · '+name+'<br>%{y:,.0f}원 · %{customdata:.1f}%<extra></extra>')
-    fig.update_layout(barmode='stack',barnorm='percent',height=300,bargap=.28,margin=dict(t=26,b=8,l=4,r=4),paper_bgcolor='rgba(0,0,0,0)',plot_bgcolor='rgba(0,0,0,0)',
+        fig.add_bar(x=labels,y=d.values,name=name,marker=dict(color=color,line=dict(color=edge,width=width)),customdata=(d/totals*100).values,
+                    hovertemplate='%{x}월 · '+name+'<br>%{y:,.0f}원 · %{customdata:.1f}%<extra></extra>')
+    ticks=[f'<b>{l}</b>' if mo==picked else l for l,mo in zip(labels,months)]
+    fig.update_layout(barmode='stack',barnorm='percent',barcornerradius=6,height=300,bargap=.28,margin=dict(t=26,b=8,l=4,r=4),paper_bgcolor='rgba(0,0,0,0)',plot_bgcolor='rgba(0,0,0,0)',
                       font=dict(family='Pretendard, sans-serif',color='#191F28',size=12),showlegend=True,legend=dict(orientation='h',y=-.12,x=0,font=dict(size=11),traceorder='normal'),
-                      yaxis=dict(visible=False,range=[0,100]),xaxis=dict(showgrid=False,tickfont=dict(color='#8B95A1')),hoverlabel=dict(font=dict(family='Pretendard')))
-    for label,t in zip(labels,totals.values):
-        if pd.notna(t):fig.add_annotation(x=label,y=100,yshift=12,text=f'{t/1e8:.2f}',showarrow=False,font=dict(size=10,color='#191F28'))
+                      yaxis=dict(visible=False,range=[0,100]),xaxis=dict(showgrid=False,tickfont=dict(color='#8B95A1'),tickmode='array',tickvals=labels,ticktext=ticks),hoverlabel=dict(font=dict(family='Pretendard')))
+    for label,t,mo in zip(labels,totals.values,months):
+        if pd.notna(t):fig.add_annotation(x=label,y=100,yshift=12,text=f'<b>{t/1e8:.2f}</b>' if mo==picked else f'{t/1e8:.2f}',showarrow=False,font=dict(size=10,color='#191F28'))
     return fig
 
 if page=='홈' and view is not None and st.session_state.get('home_view')=='monthly':
-    st.button('← 홈',on_click=home_view,args=('',))
-    by=st.radio('묶기',['계좌(전략)별','자산군별'],horizontal=True,key='monthly_by',label_visibility='collapsed')
+    st.button('‹ 홈',on_click=home_view,args=('',),key='monthly_back')
+    by=st.session_state.get('monthly_by','계좌(전략)별')
     data=home.monthly(st.session_state.snapshots,'strategy' if by.startswith('계좌') else 'category')
     if data.empty:
-        st.markdown(ui.card('<h2>월별 기록</h2><p class="ds-cap">아직 기록이 없어요. 월말 리밸런싱 마지막 단계에서 「이번 달 마감」을 누르면 그달 막대가 하나씩 쌓여요.</p>'),unsafe_allow_html=True)
+        with st.container(key='monthly_card'):
+            st.markdown('<h2 class="ds-h2">월별 기록</h2><p class="ds-cap">아직 기록이 없어요. 월말 리밸런싱 마지막 단계에서 「이번 달 마감」을 누르면 그달 막대가 하나씩 쌓여요.</p>',unsafe_allow_html=True)
+            st.radio('묶기',['계좌(전략)별','자산군별'],horizontal=True,key='monthly_by',label_visibility='collapsed')
     else:
         years=sorted({m.year for m in data.month},reverse=True);year=st.selectbox('연도',years,key='monthly_year') if len(years)>1 else years[0]
         data=data[data.month.map(lambda m:m.year)==year]
-        with st.container(key='monthly_card'):
-            st.markdown(f'<h2 class="ds-h2">월별 기록</h2><p class="ds-cap">{year}년 · 막대 위 숫자 = 총자산(억) · 막대를 누르면 아래에 금액이 나와요</p>',unsafe_allow_html=True)
-            event=st.plotly_chart(monthly_chart(data,'strategy' if by.startswith('계좌') else 'category',year),use_container_width=True,config={'displayModeBar':False},on_select='rerun',selection_mode='points',key='monthly_plot')
         months=sorted(data.month.unique());picked=months[-1]
+        # The chart's last selection sits in session state before it is drawn, so the pick can outline its bar.
+        event=st.session_state.get('monthly_plot')
         points=(event or {}).get('selection',{}).get('points',[]) if isinstance(event,dict) else getattr(getattr(event,'selection',None),'points',[]) or []
         if points:
-            label=points[0].get('x','');hit=[m for m in months if f'{m.month}월'==label]
+            label=str(points[0].get('x','')).replace('월','');hit=[mo for mo in months if str(mo.month)==label]
             if hit:picked=hit[0]
+        with st.container(key='monthly_card'):
+            st.markdown(f'<h2 class="ds-h2">월별 기록</h2><p class="ds-cap">{year}년 · 막대 위 숫자 = 총자산(억) · 막대를 누르면 아래에 금액이 나와요</p>',unsafe_allow_html=True)
+            st.radio('묶기',['계좌(전략)별','자산군별'],horizontal=True,key='monthly_by',label_visibility='collapsed')
+            st.plotly_chart(monthly_chart(data,'strategy' if by.startswith('계좌') else 'category',year,picked),use_container_width=True,config={'displayModeBar':False},on_select='rerun',selection_mode='points',key='monthly_plot')
         month=data[data.month.eq(picked)].sort_values('value',ascending=False);total=month.value.sum()
         before=data[data.month.eq(months[months.index(picked)-1])].value.sum() if months.index(picked)>0 else None
         rows=''.join(f'<li><span><i style="background:{ui.strategy_color(r.key) if by.startswith("계좌") else ui.asset_color(r.key)}"></i>{escape(str(r.account))} <small class="ds-label">{escape(str(r.key)) if by.startswith("계좌") else ""}</small></span><b>{ui.won(r.value,unit=False)} <small class="ds-label">{r.value/total*100:.1f}%</small></b></li>' for r in month.itertuples())
         st.markdown(ui.card(f'<div class="ds-link"><b class="ds-h2">{picked.year}년 {picked.month}월 말</b>{ui.change(total,before,pct=False)}</div>{ui.won_big(total)}<div class="ds-assets" style="grid-template-columns:1fr"><ul>{rows}</ul></div>'),unsafe_allow_html=True)
+    cf=st.session_state.cashflows;flows=performance.summary(1.,cf,day)
+    with st.container(key='monthly_cf'):
+        a,b=st.columns([5,1],vertical_alignment='center')
+        a.markdown(f'<div class="ds-link"><span><b>입출금</b><small>{f"{len(cf)}건 · 원금 {ui.won(flows["principal"],unit=False)}" if flows else "기록하면 막대 변화에서 입금을 빼고 볼 수 있어요"} · 내 자산에서 추가</small></span></div>',unsafe_allow_html=True)
+        b.button('›',on_click=go_cashflows,key='monthly_cf_go',use_container_width=True)
 
 elif page=='홈' and view is not None:
     checks={r['code']:r for r in checkup.check(st.session_state.holdings,st.session_state.strategies,view)}
@@ -215,7 +230,7 @@ elif page=='홈' and view is not None:
     flagged=[r for r in checks.values() if r['status']!='정상']
     if flagged:
         first=flagged[0];more=f' 외 {len(flagged)-1}개' if len(flagged)>1 else ''
-        st.markdown(f'<div class="ds-alert {"bad" if first["status"]=="문제" else "warn"}">⚠ {escape(str(first["account"]))} — {escape(re.sub(r"\s*\(.*?\)","",re.split(r"\.(?:\s|$)",first["issues"][0][1])[0]))}{more} · 설정 › 계좌 점검에서 확인</div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="ds-alert {"bad" if first["status"]=="문제" else "warn"}">⚠ {escape(str(first["account"]))} — {escape(first["issues"][0][1])}{more} · 내 자산에서 확인</div>',unsafe_allow_html=True)
     # Total card: 전일 / 지난 기록 대비 without 입출금, then principal and returns when 입출금 exists.
     complete=view.value.notna().all();total=view.value.sum() if complete else None
     prev=view.prev_value.sum() if 'prev_value' in view and view.prev_value.notna().all() else None
@@ -229,37 +244,30 @@ elif page=='홈' and view is not None:
            f'<div><span class="ds-label">총 수익률</span><b class="{"up" if (perf["return_pct"] or 0)>0 else "down"}">{"—" if perf["return_pct"] is None else f"{perf['return_pct']:+.1f}%"}</b></div>'
            f'<div><span class="ds-label">연환산</span><b class="{"up" if (perf["annual_pct"] or 0)>0 else "down"}">{"1년 뒤부터" if perf["annual_pct"] is None else f"{perf['annual_pct']:+.1f}%"}</b></div></div>') if perf else \
           '<p class="ds-cap" style="margin-top:12px">입출금을 기록하면 투자 원금 · 총 수익률 · 연환산 수익률이 나와요.</p>'
-    st.markdown(ui.card(f'<span class="ds-label">총자산</span>{ui.won_big(total)}<div>{ui.change(total,prev,"전일")}&nbsp;&nbsp;{ui.change(total,since,rec_label)}</div>'
-                        f'<p class="ds-cap">{"입금 제외 수익 기준 · " if record else ""}{pd.Timestamp(price_day):%m.%d} 종가 기준</p>{stats}'),unsafe_allow_html=True)
+    loaded=result.get('loaded_at')
+    st.markdown(ui.card(f'<span class="ds-label">총자산</span>{ui.won_big(total)}<div class="ds-chgs">{ui.change(total,prev,"전일")}{ui.change(total,since,rec_label)}</div>'
+                        f'<p class="ds-cap">{"입금 제외 수익 기준 · " if record else ""}{pd.Timestamp(price_day):%m.%d} 종가{f" · {loaded:%H:%M} 불러옴" if loaded else ""}</p>{stats}'),unsafe_allow_html=True)
     # This month's to-do: judged accounts whose proposal differs from now.
     decisions=[d for d in rules.evaluate(view,day,prices,st.session_state.strategies) if d['status']!='판정 없음']
     todo=[d for d in decisions if d['changed']];blocked=[d for d in decisions if d['status']=='계산 불가']
     with st.container(key='todo_card'):
         n=len(todo);sub=' · '.join(f'{d["code"]} {home.todo_kind(d)}' for d in todo) or '판정한 계좌 모두 지금 비중 그대로'
         if blocked:sub+=f' · 계산 불가 {len(blocked)}'
-        st.markdown(f'<div class="ds-todo"><span class="ds-todo-n {"none" if not n else ""}">{n}</span><span><b>{"이번 달 할 일 "+str(n)+"개" if n else "이번 달 할 일 없음"}</b><small>{escape(sub)}</small></span></div>',unsafe_allow_html=True)
-        st.button('월말 리밸런싱 시작 ›',on_click=go_rebalance,key='todo_go',use_container_width=True)
+        a,b=st.columns([5,1.3],vertical_alignment='center')
+        a.markdown(f'<div class="ds-todo"><span class="ds-todo-n {"none" if not n else ""}">{n}</span><span><b>{"이번 달 할 일 "+str(n)+"개" if n else "이번 달 할 일 없음"}</b><small>{escape(sub)}</small></span></div>',unsafe_allow_html=True)
+        b.button('시작 ›',on_click=go_rebalance,key='todo_go',use_container_width=True)
     # Accounts, asset classes.
     judged={d['code']:True for d in decisions}
-    day_change={c:(s.value.sum()/s.prev_value.sum()-1)*100 if 'prev_value' in s and s.prev_value.notna().all() and s.prev_value.sum() else None for c,s in view.groupby('strategy')}
-    st.markdown(ui.card(f'<div class="ds-link"><h2>계좌</h2><span class="ds-label">{view.strategy.nunique()}개</span></div>{home.account_list(view,judged,checks,day_change)}<p class="ds-cap">줄을 누르면 목표·현재 도넛과 종목 막대가 펼쳐져요</p>'),unsafe_allow_html=True)
+    st.markdown(ui.card(f'<div class="ds-link"><h2>계좌</h2><span class="ds-label">{view.strategy.nunique()}개</span></div>{home.account_list(view,judged,checks)}<p class="ds-cap">줄을 누르면 목표·현재 도넛과 종목 막대가 펼쳐져요</p>'),unsafe_allow_html=True)
     if complete:st.markdown(ui.card(f'<div class="ds-link"><h2>자산군</h2><span class="ds-label">총자산 기준</span></div>{home.asset_card(view)}'),unsafe_allow_html=True)
     # Monthly record and broker check entry points.
     data=home.monthly(st.session_state.snapshots)
     with st.container(key='monthly_link'):
         months=sorted(data.month.unique()) if not data.empty else []
-        first_last=f' · 첫 달 대비 {ui.change(data[data.month.eq(months[-1])].value.sum(),data[data.month.eq(months[0])].value.sum(),pct=False)}' if len(months)>1 else ''
-        st.markdown(f'<div class="ds-link"><span><b>월별 기록</b><small>{len(months)}개월 기록{first_last if months else " · 「이번 달 마감」부터 쌓여요"}</small></span></div>',unsafe_allow_html=True)
-        st.button('월별 기록 보기 ›',on_click=home_view,args=('monthly',),key='monthly_go',use_container_width=True)
-    with st.expander('증권사 총액과 대조하기'):
-        st.caption('증권사 앱의 계좌 총액을 넣으면 앱 평가액과 비교해요. 저장하지 않아요. 차이 0.5% 이하면 「일치」.')
-        accounts=view.account.drop_duplicates().tolist();entered={}
-        for i,account in enumerate(accounts):
-            entered[account]=st.number_input(f'{account} 증권사 총액(원)',min_value=0.,step=10000.,format='%.0f',key=f'broker_total{i}')
-        result_table=m.reconcile(view,entered)
-        if not result_table.empty:
-            rows=''.join(f'<li><span>{escape(str(r["계좌"]))}<small class="ds-label"> 앱 {ui.won(r["앱 평가액"],unit=False)} · 증권사 {ui.won(r["증권사 총액"],unit=False)}</small></span><b>{ui.tag("일치","same") if r["판정"]=="일치" else ui.tag(f"{r['차이(%)']:+.1f}%","warn")}</b></li>' for _,r in result_table.iterrows())
-            st.markdown(f'<div class="ds-assets" style="grid-template-columns:1fr"><ul>{rows}</ul></div>',unsafe_allow_html=True)
+        first_last=f' · 첫 달 대비 <span class="ds-gray">{ui.change(data[data.month.eq(months[-1])].value.sum(),data[data.month.eq(months[0])].value.sum(),pct=False)}</span>' if len(months)>1 else ''
+        a,b=st.columns([5,1],vertical_alignment='center')
+        a.markdown(f'<div class="ds-link"><span><b>월별 기록</b><small>{len(months)}개월 기록{first_last if months else " · 「이번 달 마감」부터 쌓여요"}</small></span></div>',unsafe_allow_html=True)
+        b.button('›',on_click=home_view,args=('monthly',),key='monthly_go',use_container_width=True)
 
 elif page=='월말 리밸런싱' and view is not None:
     def goto(n):st.session_state.rstep=n
@@ -282,24 +290,33 @@ elif page=='월말 리밸런싱' and view is not None:
         month_end=(pd.Timestamp(today)+pd.offsets.BMonthEnd(0)).date()
         with st.container(key='step1_date'):
             st.markdown(f'<h2 class="ds-h1">{day.month}월 리밸런싱</h2><p class="ds-cap">이 날 종가를 월말 종가로 봅니다</p>',unsafe_allow_html=True)
-            st.date_input('기준일',day,max_value=today,key='rebal_day_input',on_change=lambda:set_date(st.session_state.rebal_day_input))
-            c1,c2,c3=st.columns(3)
-            c1.button('마지막 거래일',on_click=set_date,args=(min(month_end,last),),key='chip_last',use_container_width=True)
-            c2.button('오늘',on_click=set_date,args=(today,),key='chip_today',use_container_width=True)
-            c3.caption('직접 선택은 위 날짜 칸')
+            with st.container(key='step1_day'):
+                a,b=st.columns([4,1],vertical_alignment='center')
+                a.date_input('기준일',day,max_value=today,format='YYYY.MM.DD',key='rebal_day_input',on_change=lambda:set_date(st.session_state.rebal_day_input),label_visibility='collapsed')
+                b.markdown(f'<b class="ds-weekday">({"월화수목금토일"[day.weekday()]})</b>',unsafe_allow_html=True)
+            with st.container(key='step1_chips'):
+                c1,c2=st.columns(2)
+                c1.button('마지막 거래일',on_click=set_date,args=(min(month_end,last),),key='chip_last',use_container_width=True)
+                c2.button('오늘',on_click=set_date,args=(today,),key='chip_today',use_container_width=True)
         stocks=view[view.ticker.ne('CASH')];ok=stocks.value.notna()
-        kr=stocks.fx.eq(1)|stocks.fx.isna()
-        loaded=f'{view.price_date.replace("",pd.NA).dropna().max() or day}'
+        gold=stocks.ticker.eq(m.GOLD_TICKER);kr=(stocks.fx.eq(1)|stocks.fx.isna())&~gold;us=~kr&~gold
         rate=view.loc[view.fx.ne(1)&view.fx.notna(),'fx']
+        # Signal ETFs the rules read (SPY, QQQ …) are fetched too; name them so the count makes sense.
+        signals=sorted({str(e['기준']) for d in decisions for e in d['evidence'] if isinstance(e.get('기준'),str) and e['기준'].isalpha()})
+        loaded=result.get('loaded_at')
         rows=(f'<li><span>국내 ETF·주식</span><b>{int((ok&kr).sum())} / {int(kr.sum())}</b></li>'
-              f'<li><span>미국 ETF·금시세</span><b>{int((ok&~kr).sum())} / {int((~kr).sum())}</b></li>'
-              f'<li><span>환율</span><b>{"—" if rate.empty else f"{rate.iloc[0]:,.0f}원/$"}</b></li>')
+              f'<li><span>미국 ETF{" (판정용 "+", ".join(signals[:2])+(" 등" if len(signals)>2 else "")+")" if signals else ""}</span><b>{int((ok&us).sum())+len(signals)} / {int(us.sum())+len(signals)}</b></li>'
+              f'<li><span>국제 금시세·환율</span><b>{"—" if rate.empty else f"{rate.iloc[0]:,.0f}원/$"}{" · 금 ✓" if gold.any() and ok[gold].all() else ""}</b></li>'
+              f'<li><span>불러온 시각</span><b>{f"{loaded:%m.%d %H:%M}" if loaded else "—"}</b></li>')
         status=ui.tag('완료','same') if ok.all() else ui.tag(f'{int((~ok).sum())}개 못 불러옴','bad')
-        st.markdown(ui.card(f'<div class="ds-link"><h2>가격 불러오기</h2>{status}</div><div class="ds-assets" style="grid-template-columns:1fr"><ul>{rows}</ul></div><p class="ds-cap">가격 날짜 {loaded}</p>'),unsafe_allow_html=True)
+        st.markdown(ui.card(f'<div class="ds-link"><h2>가격 불러오기</h2>{status}</div><div class="ds-assets ds-lines" style="grid-template-columns:1fr"><ul>{rows}</ul></div>'),unsafe_allow_html=True)
         for error in result['errors']:st.warning(error)
         chips=' '.join(ui.chip(d['code']) for d in decisions) or '없음'
-        st.markdown(ui.card(f'<b>이번 달 판정하는 계좌</b><div style="margin:8px 0">{chips}</div><p class="ds-cap">나머지 계좌는 보유만(판정하지 않음)</p>'),unsafe_allow_html=True)
-        nav(None,'판정 보기',2,'s1')
+        judged_codes={d['code'] for d in decisions};rest=[c for c in dict.fromkeys(view.strategy) if c not in judged_codes]
+        note=' · '.join(([f'KSP는 2027부터'] if 'KSP' in rest else [])+([f'{"·".join(c for c in rest if c!="KSP")}는 보유만'] if [c for c in rest if c!='KSP'] else []))
+        st.markdown(ui.card(f'<b>이번 달 판정하는 계좌</b><div style="margin:8px 0">{chips}</div>{f"<p class=ds-cap>{escape(note)}</p>" if note else ""}'),unsafe_allow_html=True)
+        with st.container(key='nav_s1'):
+            st.button('판정 보기',type='primary',on_click=goto,args=(2,),key='next_s1',use_container_width=True)
     elif step==2:
         n=len(todo)
         st.markdown(f'<h2 class="ds-h1">{"이번 달 할 일 "+str(n)+"개" if n else "이번 달 할 일 없음"}</h2><p class="ds-cap">{len(decisions)}개 계좌 판정 · {len(same)}개는 그대로</p>',unsafe_allow_html=True)
@@ -307,23 +324,22 @@ elif page=='월말 리밸런싱' and view is not None:
         for k,d in enumerate(todo,1):
             sub=view[view.strategy.eq(d['code'])];orders,notes=plan_orders(sub,d['targets'],bool(fractional.get(d['code'],False)))
             names=dict(zip(sub.ticker,sub.name));cats=dict(zip(sub.ticker,sub.category))
-            moves=''.join(ui.bar_row(names.get(t,t),'',d['current'].get(t,0),w,ui.asset_color(cats.get(t,''))) for t,w in d['targets'].items() if t!='CASH' and abs(w-d['current'].get(t,0))>.5) if not orders else ''
-            lines=''
-            for o in orders:
-                lines+=ui.order_line(o['side'],o['name'],o['shares'],o['amount'])
-                if o.get('cut'):lines+=f'<p class="ds-cap" style="color:var(--up);margin:-4px 0 6px 52px">현금 부족으로 {o["cut"]:,g}주 줄임</p>'
+            moves=''.join(ui.bar_row(names.get(t,t),'',d['current'].get(t,0),w,ui.asset_color(cats.get(t,''))) for t,w in d['targets'].items() if t!='CASH' and abs(w-d['current'].get(t,0))>.5)
+            lines=''.join(ui.order_line(o['side'],o['name'],o['shares'],o['amount'],f'현금 부족으로 {o["cut"]:,g}주 줄임' if o.get('cut') else '') for o in orders)
             cash=float(sub.loc[sub.ticker.eq('CASH'),'value'].sum())+sum(o['amount'] if o['side']=='매도' else -o['amount'] for o in orders);total=float(sub.value.sum())
-            left=f'<div class="ds-link ds-cap" style="font-size:13px;margin-top:6px"><span>매매 후 남는 현금</span><b style="color:var(--text)">{ui.won(cash,unit=False)} ({cash/total*100 if total else 0:.1f}%)</b></div>' if orders else ''
+            left=f'<div class="ds-link ds-left"><span>매매 후 남는 현금</span><b>{ui.won(cash,unit=False)} ({cash/total*100 if total else 0:.1f}%)</b></div>' if orders else ''
+            evidence=''
+            if d['evidence']:
+                items=''.join('<li>'+' · '.join(f'<span class="ds-label">{escape(str(k2))}</span> {escape(f"{v:,.2f}".rstrip("0").rstrip(".") if isinstance(v,float) else str(v))}' for k2,v in e.items())+'</li>' for e in d['evidence'])
+                evidence=f'<details class="ds-evid"><summary>근거 숫자</summary><ul>{items}</ul></details>'
             with st.container(key=f'judge_{d["code"]}'):
                 st.markdown(f'<div class="ds-link"><span>{ui.chip(d["code"])} <b style="display:inline;font-size:17px">{escape(name_of.get(d["code"],d["code"]))}</b></span><span class="ds-label">{k}/{n}</span></div>'
-                            f'<p style="font-size:16px;font-weight:700;margin:10px 0 2px">{escape(d["headline"])}</p>{moves}{lines}{left}',unsafe_allow_html=True)
-                if d['evidence']:
-                    with st.expander('근거 숫자'):table(pd.DataFrame(d['evidence']))
+                            f'{ui.headline(d["headline"])}{moves}{lines}{left}{evidence}',unsafe_allow_html=True)
                 picked[d['code']]=(st.checkbox('이 계좌 진행',value=True,key='go'+d['code']),d['targets'])
         for d in blocked:st.error(f'{d["code"]} {name_of.get(d["code"],"")}: 계산 불가 · {d["headline"]}')
         if same:
-            rows=''.join(f'<li><span>{ui.chip(d["code"])} 그대로</span><small class="ds-label">{escape(d["headline"].split("→")[0].strip()[:24])}</small></li>' for d in same)
-            st.markdown(ui.card(f'<div class="ds-assets" style="grid-template-columns:1fr"><ul>{rows}</ul></div>'),unsafe_allow_html=True)
+            rows=''.join(f'<li><span>{ui.pale_chip(d["code"])} 그대로</span><small class="ds-label">{escape(d["headline"].split("→")[0].strip())} · 유지</small></li>' for d in same)
+            st.markdown(ui.card(f'<div class="ds-assets ds-same" style="grid-template-columns:1fr"><ul>{rows}</ul></div>'),unsafe_allow_html=True)
         go=[c for c,(g,_) in picked.items() if g]
         if nav(1,f'체결하러 가기 ({len(go)}개 계좌)' if picked else '바로 마감',None,'s2'):
             try:
@@ -356,6 +372,7 @@ elif page=='월말 리밸런싱' and view is not None:
                     with st.container(key=f'ticket_{side}_{key}'):
                         st.markdown(f'<div class="ticket-head"><span class="ticket-side {side}">{o["side"]}</span><b>{escape(o["name"])}</b><small class="ds-label" style="margin-left:auto">{escape(o["ticker"])}</small></div>',unsafe_allow_html=True)
                         px_in=st.number_input(f'체결가 ({"달러" if usd else "원"})',min_value=0.,value=float(o['close']),step=.01 if usd else 5.,format='%.2f' if usd else '%.0f',key='px'+key)
+                        if usd:st.markdown(f'<p class="ds-cap ds-won">1주 약 {px_in*o["fx"]:,.0f}원 · 환율 {o["fx"]:,.1f}원/$</p>',unsafe_allow_html=True)
                         q=st.number_input('수량 (주)',min_value=0.,value=float(o['shares']),step=1.,format='%g',key='qty'+key)
                         amount=q*px_in*o['fx']
                         st.markdown(f'<div class="ticket-amount"><span>주문금액</span><b class="{side}">{amount:,.0f}원<small class="ds-cap" style="display:block;text-align:right">약 {ui.won(o["amount"],unit=False)} · 제안 그대로{"" if q==o["shares"] else " 아님"}</small></b></div>',unsafe_allow_html=True)
@@ -379,25 +396,55 @@ elif page=='월말 리밸런싱' and view is not None:
         prev_label=f'{pd.Timestamp(record[0]).month}월 말 대비' if record else '지난 기록 대비'
         extra=f'<p class="ds-cap">입금 {ui.won(flow,unit=False)} 제외 수익 {ui.change(total,record[1]+flow,pct=False)}</p>' if record and flow else ''
         st.markdown(ui.card(f'<span class="ds-label">{day.month}월 말 총자산</span>{ui.won_big(total)}<div>{ui.change(total,record[1] if record else None,prev_label)}</div>{extra}'),unsafe_allow_html=True)
+        # Broker check: judged (and KSP) accounts; gold, cash and hold-only accounts only on request.
+        judged_codes={d['code'] for d in decisions}|{'KSP'}
+        codes_of=view.groupby('account',sort=False).strategy.unique()
+        main=[a for a,c in codes_of.items() if set(c)&judged_codes];extra=[a for a in codes_of.index if a not in main]
+        shown=main+(extra if st.session_state.get('close_all') else [])
+        entered=st.session_state.setdefault('close_entered',{})
+        def keep(account,key):
+            if st.session_state.get(key):entered[account]=float(st.session_state[key])
+        def reopen(account):entered.pop(account,None)
+        checked=m.reconcile(view,{a:entered[a] for a in shown if a in entered}).set_index('계좌')
+        off=int((checked.판정!='일치').sum()) if not checked.empty else 0
+        head=ui.tag(f'{off}개 확인','warn') if off else ui.tag('일치','same') if len(checked)==len(shown) and shown else ui.tag(f'{len(shown)-len(checked)}개 미입력','muted')
         with st.container(key='close_check'):
-            st.markdown('<div class="ds-link"><h2 class="ds-h2">증권사 총액 대조</h2></div><p class="ds-cap">증권사 앱의 계좌 총액을 넣으면 0.5% 이하 차이는 「일치」. 금·현금·소액 계좌는 생략해도 돼요.</p>',unsafe_allow_html=True)
-            entered={}
-            for i,(account,sub) in enumerate(view.groupby('account',sort=False)):
-                entered[account]=st.number_input(f'{account} · 앱 {ui.won(sub.value.sum(),unit=False)}',min_value=0.,step=10000.,format='%.0f',key=f'close_total{i}')
-            checked=m.reconcile(view,entered)
-            if not checked.empty:
-                rows=''.join(f'<li><span>{escape(str(r["계좌"]))}<small class="ds-label"> 앱 {ui.won(r["앱 평가액"],unit=False)} · 증권사 {ui.won(r["증권사 총액"],unit=False)}</small></span><b>{ui.tag("일치","same") if r["판정"]=="일치" else ui.tag(f"{r['차이(%)']:+.1f}%","warn")}</b></li>' for _,r in checked.iterrows())
-                st.markdown(f'<div class="ds-assets" style="grid-template-columns:1fr"><ul>{rows}</ul></div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="ds-link"><h2 class="ds-h2">증권사 총액 대조</h2>{head}</div><p class="ds-cap">증권사 앱의 계좌 총액을 넣어요. 0.5% 이하 차이는 「일치」 · 저장하지 않아요</p>',unsafe_allow_html=True)
+            for i,account in enumerate(shown):
+                sub=view[view.account.eq(account)];app_value=sub.value.sum() if sub.value.notna().all() else None
+                color=ui.strategy_color(sub.strategy.iloc[0])
+                with st.container(key=f'closerow_{i}'):
+                    if account in entered and account in checked.index:
+                        r=checked.loc[account];tag=ui.tag('일치','same') if r.판정=='일치' else ui.tag(f'{r["차이(%)"]:+.1f}%','warn')
+                        x,y=st.columns([6,1],vertical_alignment='center')
+                        x.markdown(f'<div class="ds-row"><i style="background:{color}"></i><span><b>{escape(account)} {tag}</b><small>앱 {ui.won(app_value,unit=False)} · 증권사 {ui.won(r["증권사 총액"],unit=False)}</small></span></div>',unsafe_allow_html=True)
+                        y.button('✎',on_click=reopen,args=(account,),key=f'close_edit{i}')
+                    else:
+                        x,y=st.columns([3,2],vertical_alignment='center')
+                        x.markdown(f'<div class="ds-row"><i style="background:{color}"></i><span><b>{escape(account)}</b><small>앱 {ui.won(app_value,unit=False)}</small></span></div>',unsafe_allow_html=True)
+                        y.number_input(f'{account} 증권사 총액',min_value=0.,value=None,step=10000.,format='%.0f',placeholder='총액 입력',key=f'close_total{i}',on_change=keep,args=(account,f'close_total{i}'),label_visibility='collapsed')
+            if extra and not st.session_state.get('close_all'):
+                st.button(f'생략한 계좌도 대조하기 ({len(extra)}개)',on_click=lambda:st.session_state.update(close_all=True),key='close_all_btn')
         n_fill=len(filled)
         st.markdown(ui.card(f'<b>마감하면 한 번에</b><p class="ds-cap">· {day.month}월 기록 1줄 저장 (계좌·자산군별 금액)<br>· 체결 {n_fill}건 수량 반영 · 시트 저장</p>'),unsafe_allow_html=True)
-        memo=st.text_input('메모 (선택)',key='close_memo')
+        def finish():
+            st.session_state.rebal_confirmed=[];st.session_state.rebal_filled=[];st.session_state.rstep=1;st.session_state.close_entered={};st.session_state.pop('close_error',None)
         if nav(3,'이번 달 마감',None,'s4'):
             try:
-                install({'snapshots':snapshot_table(view,day,memo)});refresh(day)
-                error=persist();st.session_state.rebal_confirmed=[];st.session_state.rebal_filled=[];st.session_state.rstep=1
-                st.session_state['notice_error' if error else 'notice']=f'{day.month}월을 마감했어요. 기록을 남겼어요.'+saved_note(error)
+                install({'snapshots':snapshot_table(view,day,'')});refresh(day)
+                error=persist()
+                # A failed save keeps you on this step with the reason under the button and a retry.
+                if error:st.session_state.close_error=error
+                else:finish();st.session_state.notice=f'{day.month}월을 마감했어요. 기록을 남겼어요.'+saved_note(None)
                 st.rerun()
             except DataError as e:st.error(str(e))
+        if st.session_state.get('close_error'):
+            st.markdown(f'<p class="ds-err">기록은 앱에 남겼지만 시트 저장에 실패했어요 · {escape(st.session_state.close_error)}</p>',unsafe_allow_html=True)
+            if st.button('시트 저장 다시 시도',key='close_retry',use_container_width=True):
+                error=persist()
+                if error:st.session_state.close_error=error
+                else:finish();st.session_state.notice=f'{day.month}월을 마감했어요. 시트에 저장했어요.'
+                st.rerun()
 
 elif page=='내 자산':
     def open_fix(code):st.session_state.fix_code=code
@@ -470,7 +517,8 @@ elif page=='내 자산':
                         try:apply(m.change_strategy(ws(),code,new,str(r['account']),str(desc.iloc[0]) if not desc.empty else ''),f'{code}를 {new}로 바꿨어요. 계좌 이름과 과거 기록은 그대로예요.')
                         except DataError as e:st.error(str(e))
     # 2. 전략: judged accounts first, the rest folded; the 2027 change in green at the end.
-    nxt={s.get('replaces'):s['code'] for s in load_template()['strategies'] if s.get('replaces')}
+    try:nxt={s.get('replaces'):s['code'] for s in load_template()['strategies'] if s.get('replaces')}
+    except (OSError,ValueError,KeyError):nxt={}
     def strategy_row(r):
         p=checkup.params_of(conf,r['code']);later=f'2027 → {nxt[r["code"]]}' if r['code'] in nxt else ('2027부터 판정' if r['code']=='KSP' and not r['judged'] else '')
         return (f'<div class="ds-strat"><span class="ds-strat-badge" style="background:{ui.strategy_color(r["code"])}">{escape(r["code"])}</span>'
@@ -498,7 +546,7 @@ elif page=='내 자산':
             for r in sub.itertuples():
                 cash=r.ticker=='CASH';gold=r.ticker==m.GOLD_TICKER
                 with st.container(key=f'qrow_{code}_{r.ticker}'):
-                    left,right=st.columns([3,2],vertical_alignment='center')
+                    left,right=st.columns([1,1],vertical_alignment='center')
                     step=10000. if cash else .1 if gold else .0001 if frac and r.market=='US' else 1.
                     new_shares[r.ticker]=right.number_input(f'{r.name} 수량',min_value=0.,value=float(r.shares),step=step,format='%.0f' if cash else '%g',key=f'q_{code}_{r.ticker}',label_visibility='collapsed')
                     slots.append((left.empty(),r,cash,gold))

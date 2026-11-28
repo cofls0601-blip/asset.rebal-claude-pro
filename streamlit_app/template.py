@@ -3,13 +3,14 @@
 보유 수량은 절대 바꾸지 않는다. 템플릿에 없는 전략(예: 2026 SSO)은 그대로 두고 안내만 한다.
 """
 import json
+from pathlib import Path
 from datetime import datetime, timezone
 
 import pandas as pd
 
 from streamlit_app.data import HOLDING_COLUMNS, STRATEGY_COLUMNS, DataError, normalize_holdings, normalize_strategies
 
-TEMPLATE_PATH = "config/strategy_2027.json"
+TEMPLATE_PATH = str(Path(__file__).resolve().parents[1] / "config" / "strategy_2027.json")  # works from any start folder
 
 
 def load_template(path=TEMPLATE_PATH):

@@ -219,3 +219,101 @@ html,body,[data-testid="stAppViewContainer"]{background:var(--bg)!important}
 .ds-q small{display:block;font-size:12px;color:var(--text3);margin-top:2px;line-height:1.35}
 .ds-q .ds-q-est{font-size:13px;margin-top:4px}.ds-q .ds-q-est .ds-w{font-size:13px}
 [class*="st-key-qrow_"] [data-testid="stNumberInput"] input{text-align:right;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+/* ===== Design comparison decisions ①–⑬ (2026-11-28) ===== */
+/* ① top menu: gray segmented control, picked tab white */
+.st-key-page [role="radiogroup"]{background:#E9ECEF;border-radius:14px;padding:4px;gap:4px!important;display:flex!important;flex-wrap:nowrap!important}
+.st-key-page [role="radiogroup"] label{flex:1 1 0;justify-content:center;background:transparent!important;border:0!important;border-radius:11px!important;padding:8px 4px!important}
+.st-key-page [data-selected="true"]{background:#fff!important;box-shadow:0 1px 3px rgba(25,31,40,.12)}
+.st-key-page [data-selected="true"] p{color:var(--text)!important;font-weight:700}
+.st-key-page [role="radiogroup"] p{color:var(--text3)!important;font-weight:600;white-space:nowrap}
+/* ② total card: both changes on one line, wrapping when narrow */
+.ds-chgs{display:flex;flex-wrap:wrap;gap:4px 14px}
+.ds-gray .ds-chg{color:var(--text3)!important}
+/* ③ small right-side buttons inside the to-do / monthly / 입출금 cards */
+.st-key-todo_card [data-testid="stHorizontalBlock"],.st-key-monthly_link [data-testid="stHorizontalBlock"],.st-key-monthly_cf [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:8px}
+.st-key-todo_card [data-testid="stColumn"],.st-key-monthly_link [data-testid="stColumn"],.st-key-monthly_cf [data-testid="stColumn"]{min-width:0!important}
+.st-key-todo_card button,.st-key-monthly_link button,.st-key-monthly_cf button{min-height:34px!important;padding:4px 10px!important;font-size:14px!important;border-radius:10px!important;white-space:nowrap}
+.st-key-monthly_link button,.st-key-monthly_cf button{background:transparent!important;color:var(--text3)!important;font-size:20px!important}
+.st-key-monthly_cf{background:var(--card);border-radius:20px;padding:16px 18px;margin:0 0 12px;box-shadow:0 1px 2px rgba(25,31,40,.04)}
+/* ⑤ small text link back home */
+.st-key-monthly_back button{background:transparent!important;border:0!important;padding:0!important;min-height:0!important;color:var(--text3)!important;font-size:14px!important}
+.st-key-monthly_card [data-testid="stRadio"]{margin:-2px 0 -6px}
+/* ⑥ step 1 */
+.st-key-step1_day [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:8px;align-items:center}.st-key-step1_day [data-testid="stColumn"]{min-width:0!important}
+.st-key-step1_day [data-baseweb="input"]{border:1.5px solid var(--line)!important;border-radius:12px!important;background:#fff!important}
+.st-key-step1_day input{font-size:18px!important;font-weight:700!important;font-variant-numeric:tabular-nums}
+.ds-weekday{font-size:17px;color:var(--text3);font-weight:600}
+.st-key-step1_chips [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:8px}.st-key-step1_chips [data-testid="stColumn"]{min-width:0!important;flex:0 0 auto!important;width:auto!important}
+.st-key-step1_chips button{border-radius:999px!important;padding:4px 14px!important;min-height:32px!important}
+.ds-lines li{border-top:1px solid var(--line);padding:9px 0!important}.ds-lines li:first-child{border-top:0}
+.st-key-nav_s1 button{width:100%}
+/* ⑦ step 2 */
+.ds-judge{margin:10px 0 6px;font-size:16px;line-height:1.45}.ds-judge .ds-why{color:var(--text3);font-weight:500;font-size:14px}.ds-judge b{font-weight:700}
+.ds-order b small.ds-order-note{display:block;font-size:12px;font-weight:600;color:#C77700;margin-top:2px}
+.ds-left{font-size:13px;color:var(--text3);margin:8px 0 2px;padding-bottom:10px;border-bottom:1px solid var(--line)}.ds-left b{font-size:14px;color:var(--text)}
+.ds-evid{margin:6px 0 2px}.ds-evid summary{cursor:pointer;font-size:13px;color:var(--text3);padding:6px 0;list-style:none}.ds-evid summary::after{content:" ⌄"}
+.ds-evid ul{list-style:none;margin:0;padding:0}.ds-evid li{font-size:13px;padding:5px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+[class*="st-key-judge_"] [data-testid="stCheckbox"] label{gap:10px;align-items:center}
+[class*="st-key-judge_"] [data-testid="stCheckbox"] label>span:first-child{width:22px!important;height:22px!important;border-radius:6px!important}
+[class*="st-key-judge_"] [data-testid="stCheckbox"] p{font-size:15px!important;font-weight:600}
+.ds-chip.pale{font-weight:700}
+.ds-same li{align-items:center}
+/* ⑧ number boxes: bordered, centered number, − left and + right (step-buttons wrapper flattened) */
+[class*="st-key-ticket"] [data-testid="stNumberInputContainer"],[class*="st-key-qrow_"] [data-testid="stNumberInputContainer"],[class*="st-key-fixrow"] [data-testid="stNumberInputContainer"]{display:flex!important;border:1.5px solid var(--line)!important;border-radius:12px!important;background:#fff!important;overflow:hidden}
+[class*="st-key-ticket"] [data-testid="stNumberInputContainer"]>div:last-child,[class*="st-key-qrow_"] [data-testid="stNumberInputContainer"]>div:last-child,[class*="st-key-fixrow"] [data-testid="stNumberInputContainer"]>div:last-child{display:contents!important}
+[data-testid="stNumberInputStepDown"]{order:-1}[data-testid="stNumberInputStepUp"]{order:3}
+[class*="st-key-ticket"] [data-testid="stNumberInputContainer"] [data-baseweb="input"],[class*="st-key-qrow_"] [data-testid="stNumberInputContainer"] [data-baseweb="input"],[class*="st-key-fixrow"] [data-testid="stNumberInputContainer"] [data-baseweb="input"]{flex:1 1 auto;order:1;border:0!important;background:transparent!important}
+[class*="st-key-ticket"] [data-testid="stNumberInputContainer"] input,[class*="st-key-qrow_"] [data-testid="stNumberInputContainer"] input,[class*="st-key-fixrow"] [data-testid="stNumberInputContainer"] input{text-align:center!important}
+[class*="st-key-ticket"] [data-testid="stNumberInputStepDown"],[class*="st-key-ticket"] [data-testid="stNumberInputStepUp"],[class*="st-key-qrow_"] [data-testid="stNumberInputStepDown"],[class*="st-key-qrow_"] [data-testid="stNumberInputStepUp"]{background:#F4F5F7!important;width:38px}
+.ds-won{margin:-6px 0 2px!important}
+[class*="st-key-ticket"]{gap:.6rem!important;padding:16px!important}
+/* ⑨ step 4 rows */
+[class*="st-key-closerow_"]{border-top:1px solid var(--line);padding:8px 0 4px}
+[class*="st-key-closerow_"] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:8px}[class*="st-key-closerow_"] [data-testid="stColumn"]{min-width:0!important}
+[class*="st-key-closerow_"] button{background:transparent!important;border:0!important;color:var(--text3)!important;padding:0!important;min-height:0!important}
+[class*="st-key-closerow_"] [data-baseweb="input"]{border:1.5px solid var(--line)!important;border-radius:10px!important;background:#fff!important}
+[class*="st-key-closerow_"] input{text-align:right;font-size:14px!important}
+[class*="st-key-closerow_"] [data-testid="stNumberInputStepDown"],[class*="st-key-closerow_"] [data-testid="stNumberInputStepUp"]{display:none}
+.st-key-close_all_btn button{background:transparent!important;border:0!important;color:var(--brand)!important;font-weight:600!important;padding:0!important}
+.ds-err{color:var(--up);font-size:13px;font-weight:600;margin:6px 2px}
+/* shared row: dot, title, gray line */
+.ds-row{display:grid;grid-template-columns:10px minmax(0,1fr);gap:10px;align-items:center}
+.ds-row i{width:9px;height:9px;border-radius:50%}.ds-row b{display:block;font-size:15px;font-weight:600}.ds-row small{display:block;font-size:12px;color:var(--text3);margin-top:2px}
+/* ⑩ check-up boxes with the chip button inside */
+[class*="st-key-issue_"]{border-radius:14px;padding:12px 14px!important;gap:.3rem!important;position:relative}
+[class*="st-key-issue_bad"]{background:var(--bad-bg)}[class*="st-key-issue_warn"]{background:var(--warn-bg)}
+.ds-issue b{display:block;font-size:15px;font-weight:700;padding-right:76px}.ds-issue small{display:block;font-size:13px;color:#5B6470;margin-top:3px}
+[class*="st-key-issue_"] [data-testid="stButton"]{position:absolute;top:10px;right:10px;width:auto!important}
+[class*="st-key-issue_"] button{background:#fff!important;border:0!important;border-radius:999px!important;padding:3px 10px!important;min-height:0!important;font-size:13px!important;font-weight:700!important}
+[class*="st-key-issue_bad"] button{color:var(--up)!important}[class*="st-key-issue_warn"] button{color:#B07800!important}
+.ds-next{color:var(--same);font-style:normal;font-weight:700}
+.ds-fold summary{list-style:none;display:flex;justify-content:space-between;font-size:14px;color:var(--text3);font-weight:600}
+.ds-fold summary::-webkit-details-marker{display:none}.ds-fold summary::after{content:"⌄";font-size:16px}.ds-fold[open] summary::after{content:"⌃"}
+/* ⑪ account card buttons and rows */
+.st-key-nav_mine button[kind="secondary"]{background:#E9ECEF!important;border:0!important;color:var(--text)!important}
+[class*="st-key-row_"]{padding:6px 0;border-top:1px solid var(--line)}[class*="st-key-row_"]:first-child{border-top:0}
+[class*="st-key-row_"] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important}[class*="st-key-row_"] [data-testid="stColumn"]{min-width:0!important}
+.st-key-adv_toggle button{background:var(--card)!important;border:0!important;border-radius:16px!important;min-height:52px!important;justify-content:space-between!important;color:var(--text)!important;font-weight:600!important}
+/* ⑬ fix rows */
+.ds-fix-head{display:grid;grid-template-columns:5fr 3fr 2fr;gap:10px;font-size:12px;color:var(--text3);margin-top:4px}
+[class*="st-key-fixrow"]{border-top:1px solid var(--line);padding:6px 0}
+[class*="st-key-fixrow"] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:8px}[class*="st-key-fixrow"] [data-testid="stColumn"]{min-width:0!important}
+.ds-fix-name{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+[class*="st-key-fixrow_bad"] [data-baseweb="select"]>div{border:1.5px solid var(--up)!important}
+[class*="st-key-fixrow"] [data-testid="stNumberInputStepDown"],[class*="st-key-fixrow"] [data-testid="stNumberInputStepUp"]{display:none}
+.st-key-fix_codes{background:var(--card);border-radius:20px;padding:16px 18px;margin:0 0 12px}
+.st-key-fix_codes [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:6px}.st-key-fix_codes [data-testid="stColumn"]{min-width:0!important;flex:0 0 auto!important;width:auto!important}
+.st-key-fix_codes [data-testid="stColumn"] button{border-radius:999px!important;padding:3px 12px!important;min-height:30px!important;font-size:13px!important}
+.st-key-page [data-testid="stRadio"],.st-key-page [data-testid="stRadio"]>div{width:100%!important}
+.st-key-page [role="radiogroup"]{width:100%!important}
+[class*="st-key-issue_"] [data-testid="stElementContainer"]:has(button){position:absolute!important;top:10px;right:10px;width:auto!important;z-index:1}
+[class*="st-key-issue_"] [data-testid="stButton"]{position:static!important}
+[class*="st-key-issue_"] button{white-space:nowrap}
+.st-key-monthly_link button,.st-key-monthly_cf button{border:0!important}
+[class*="st-key-qrow_"] [data-testid="stNumberInputStepDown"],[class*="st-key-qrow_"] [data-testid="stNumberInputStepUp"]{width:30px!important;min-width:30px!important}
+[class*="st-key-qrow_"] [data-testid="stNumberInputContainer"] input{padding-left:2px!important;padding-right:2px!important;font-size:15px!important}
+.st-key-page,.st-key-page div:has([role="radiogroup"]){width:100%!important;max-width:100%!important}
+[class*="st-key-issue_"]{padding-bottom:14px!important}
+[class*="st-key-issue_"] [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
+.st-key-fix_card .ds-bar{margin-bottom:14px}
+.st-key-page [role="radiogroup"] label{display:flex!important;justify-content:center!important;text-align:center}.st-key-page [role="radiogroup"] label [data-testid="stMarkdownContainer"]{margin:0 auto}

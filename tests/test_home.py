@@ -23,7 +23,9 @@ class HomeTests(unittest.TestCase):
                              dict(strategy='GOLD',account='금 현물',ticker='GOLD_G',name='금 현물',category='금',shares=120,value=18_400_000,weight=100,target_pct=100)])
 
     def test_account_list_and_status(self):
-        html=home.account_list(self.view(),{'GSM':True},{},{'GSM':1.2})
+        v=self.view().assign(prev_value=[53_000_000,30_410_000,18_400_000])
+        html=home.account_list(v,{'GSM':True},{})
+        self.assertIn('▲ 71만 (+0.85%)',html)  # day change as amount + %
         self.assertIn('비과세 연금저축',html);self.assertIn('금 현물 120g',html);self.assertIn('판정함',html);self.assertIn('국제시세 추정',html)
         self.assertIn('41주 · 5,371만원',html);self.assertIn('63.9%',html)
         self.assertIn('문제 1',home.account_status('LAA',True,{'issues':[('문제','x')]}))

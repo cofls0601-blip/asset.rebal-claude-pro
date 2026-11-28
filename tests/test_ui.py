@@ -116,9 +116,9 @@ class UITests(unittest.TestCase):
    at.radio(key='page').set_value('월말 리밸런싱').run();self.assertFalse(at.exception)
    self.click(at,'판정 보기')
    html=' '.join(x.value for x in at.markdown)
-   self.assertIn('위험 신호 0개 → 공격 100%',html)
+   self.assertIn('위험 신호 0개 →</span> <b>공격 100%',html)  # reason gray, conclusion bold
    self.assertIn('133690·360750·411060',html)
-   self.assertIn('SPY SMA 위 → TIGER 미국S&amp;P500레버리지(합성 H) 100%',html)
+   self.assertIn('SPY SMA 위 →</span> <b>TIGER 미국S&amp;P500레버리지(합성 H) 100%',html)
    self.assertIn('그대로',html)
    self.click(at,'체결하러 가기 (2개 계좌)')
   daa=at.session_state['holdings'].query("strategy=='DAA'").set_index('ticker').target_pct

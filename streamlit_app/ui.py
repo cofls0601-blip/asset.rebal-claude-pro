@@ -98,11 +98,24 @@ def legend(items):
     return '<div class="ds-legend">'+''.join(f'<span><i style="background:{c}"></i>{escape(n)}</span>' for n,c in items)+'</div>'
 
 
-def order_line(side,name,shares,amount):
-    """One-line rebalancing: ↓ 매도 41주 · 약 537만 (blue) / ↑ 매수 (red)."""
+def order_line(side,name,shares,amount,note=''):
+    """One-line rebalancing: ↓ 매도 41주 · 약 537만 (blue) / ↑ 매수 (red); a note (e.g. cut for lack of cash) sits under the name in orange."""
     kind='sell' if side=='매도' else 'buy'
-    return (f'<div class="ds-order {kind}"><span class="ds-order-icon">{"↓" if kind=="sell" else "↑"}</span><b>{escape(name)}</b>'
+    extra=f'<small class="ds-order-note">{escape(note)}</small>' if note else ''
+    return (f'<div class="ds-order {kind}"><span class="ds-order-icon">{"↓" if kind=="sell" else "↑"}</span><b>{escape(name)}{extra}</b>'
             f'<span class="ds-order-act">{escape(side)} {shares:,g}주 · 약 {won(amount,unit=False)}</span></div>')
+
+
+def headline(text):
+    """Judgment sentence split at the arrow: the reason in gray, the conclusion in bold."""
+    if '→' not in text:return f'<p class="ds-judge"><b>{escape(text)}</b></p>'
+    why,_,what=text.partition('→')
+    return f'<p class="ds-judge"><span class="ds-why">{escape(why.strip())} →</span> <b>{escape(what.strip())}</b></p>'
+
+
+def pale_chip(code):
+    c=strategy_color(code)
+    return f'<span class="ds-chip pale" style="background:{c}1F;color:{c}">{escape(str(code))}</span>'
 
 
 def steps(current,names=('1 기준일','2 할 일','3 체결','4 마감')):

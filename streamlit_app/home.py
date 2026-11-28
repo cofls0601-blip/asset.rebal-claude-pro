@@ -32,17 +32,18 @@ def account_detail(sub):
     return donuts+ui.legend([(c,ui.asset_color(c)) for c in cats])+head+rows
 
 
-def account_list(view,judged,checks,day_change):
-    """One collapsible row per strategy: dot, account name, code chip + status, value and day change."""
+def account_list(view,judged,checks):
+    """One collapsible row per strategy: dot, account name, code chip + status, value and day change (amount + %)."""
     rows=''
     for code,sub in view.groupby('strategy',sort=False):
         value=sub.value.sum() if sub.value.notna().all() else None
+        prev=sub.prev_value.sum() if 'prev_value' in sub and sub.prev_value.notna().all() else None
         name=str(sub.account.iloc[0])
         if code=='GOLD' and (sub.ticker==GOLD_TICKER).any():
             grams=float(sub.loc[sub.ticker.eq(GOLD_TICKER),'shares'].sum());name=f'{name} {grams:,g}g' if grams else name
         rows+=(f'<details><summary><span class="ds-dot" style="background:{ui.strategy_color(code)}"></span>'
                f'<span class="ds-acct-name"><b>{escape(name)}</b><small>{ui.chip(code)} {account_status(code,judged.get(code),checks.get(code))}</small></span>'
-               f'<span class="ds-acct-val"><b>{ui.won(value,unit=False)}</b>{ui.pct_change(day_change.get(code))}</span></summary>'
+               f'<span class="ds-acct-val"><b>{ui.won(value,unit=False)}</b>{ui.change(value,prev)}</span></summary>'
                f'<div class="ds-acct-body">{account_detail(sub)}</div></details>')
     return f'<div class="ds-acct">{rows}</div>'
 
