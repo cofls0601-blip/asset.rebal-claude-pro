@@ -14,7 +14,7 @@ class UITests(unittest.TestCase):
   st.cache_data.clear()  # the app caches prices across runs; each test brings its own
  def start(self):
   at=AppTest.from_file(str(Path(__file__).resolve().parents[1]/'streamlit_app.py')).run();at.radio(key='page').set_value('내 자산').run()
-  at.toggle(key='show_advanced').set_value(True).run();return at
+  at.button(key='adv_toggle').click().run();return at
  def text(self,at,label,value):next(x for x in at.text_input if x.label==label).set_value(value)
  def click(self,at,label):next(x for x in at.button if x.label==label).click().run();self.assertFalse(at.exception)
  def test_strategy_add_rename_delete(self):
@@ -57,7 +57,7 @@ class UITests(unittest.TestCase):
   shown=' '.join(x.value for x in at.markdown);self.assertIn('총자산',shown);self.assertIn('전일',shown);self.assertIn('목표·현재 도넛',shown);self.assertIn('이번 달 할 일',shown)
 
  def test_cashflow_add_shows_principal(self):
-  at=self.start()
+  at=self.start();at.button(key='mine_cf').click().run()
   at.number_input(key='cf_amount').set_value(5_000_000).run();self.text(at,'메모','첫 원금')
   next(b for b in at.button if b.label=='입출금 추가').click().run();self.assertFalse(at.exception)
   cf=at.session_state['cashflows'];self.assertEqual(cf.amount.tolist(),[5_000_000]);self.assertEqual(cf.strategy.tolist(),['DEMO'])
@@ -133,8 +133,7 @@ class UITests(unittest.TestCase):
   at.session_state['holdings']=m.validate_holdings(h);at.run();self.assertFalse(at.exception)
   shown=' '.join(x.value for x in at.markdown);self.assertIn('130%',shown);self.assertIn('「-10% 트리거」',shown)
   self.click(at,'고치기 ›');self.assertIn('목표 합계 130% → 30% 넘쳐요',' '.join(x.value for x in at.markdown))
-  editor=next(e for e in at.dataframe if '역할' in list(e.value.columns))
-  at.session_state[editor.proto.id]={'edited_rows':{0:{'역할':'레버리지','목표 (%)':70}},'added_rows':[],'deleted_rows':[]}
+  at.selectbox(key='role_SSO_SSO').set_value('레버리지');at.number_input(key='tgt_SSO_SSO').set_value(70.).run()
   next(b for b in at.button if b.label=='고쳐서 저장').click().run();self.assertFalse(at.exception)
   self.assertEqual(at.session_state['holdings'].target_pct.tolist(),[70.,30.]);self.assertEqual(at.session_state['holdings'].role.iloc[0],'레버리지')
   self.assertNotIn('130%',' '.join(x.value for x in at.markdown))
@@ -144,12 +143,12 @@ class UITests(unittest.TestCase):
   h=pd.DataFrame([dict(strategy='EM',account='삼성 소액',ticker='005930',name='삼성전자',market='KR',category='신흥국 주식',role='',target_pct=100.,shares=1.),
                   dict(strategy='HANA',account='하나',ticker='CASH',name='현금',market='KR',category='현금',role='현금',target_pct=100.,shares=0.)])
   at.session_state['holdings']=m.validate_holdings(h);at.session_state['fix_code']='HANA';at.run()
-  sb=at.selectbox(key='rule_forHANA');sb.select_index([o.split(' · ')[0] for o in sb.options].index('KSP')).run()  # options show 'KSP · 규칙 설명'
+  at.button(key='chip_HANA_KSP').click().run()
   next(b for b in at.button if b.label=='HANA → KSP로 바꾸기').click().run();self.assertFalse(at.exception)
   got=at.session_state['holdings'].set_index('strategy').account.to_dict()
   self.assertEqual(got,{'EM':'삼성 소액','KSP':'하나'})
   at.session_state['fix_code']='EM';at.run()
-  at.selectbox(key='rule_forEM').set_value('직접 입력(규칙 없음)').run();at.text_input(key='rule_textEM').set_value('etc').run()
+  at.button(key='chip_EM_직접 입력').click().run();at.text_input(key='rule_textEM').set_value('etc').run()
   next(b for b in at.button if b.label=='EM → ETC로 바꾸기').click().run();self.assertFalse(at.exception)  # free-text rename still works
   self.assertIn('ETC',set(at.session_state['holdings'].strategy))
 
@@ -163,7 +162,7 @@ class UITests(unittest.TestCase):
   with patch.object(sheets_sync,'load_workspace',return_value=(w,'tok1')),patch.object(sheets_sync,'save_workspace',side_effect=save):
    at=AppTest.from_file(str(Path(__file__).resolve().parents[1]/'streamlit_app.py'))
    pw='p'*12;at.secrets['SHEETS_WEBAPP_URL']='https://script.google.com/macros/s/x/exec';at.secrets['SHEETS_SECRET']='s'*24;at.secrets['APP_PASSWORD']=pw
-   at.session_state['auth']=hashlib.sha256(pw.encode()).hexdigest();at.run();at.radio(key='page').set_value('내 자산').run();at.toggle(key='show_advanced').set_value(True).run();self.assertFalse(at.exception)
+   at.session_state['auth']=hashlib.sha256(pw.encode()).hexdigest();at.run();at.radio(key='page').set_value('내 자산').run();at.button(key='adv_toggle').click().run();self.assertFalse(at.exception)
    self.click(at,'금 현물(g) 항목 추가')  # an edit saves by itself
    self.assertEqual(saves,['tok1']);self.assertTrue(any('Sheets에 저장했습니다' in x.value for x in at.success))
    next(b for b in at.sidebar.button if b.label=='Sheets에 저장').click().run();self.assertFalse(at.exception)

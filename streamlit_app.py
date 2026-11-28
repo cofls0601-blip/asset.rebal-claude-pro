@@ -402,56 +402,83 @@ elif page=='월말 리밸런싱' and view is not None:
 elif page=='내 자산':
     def open_fix(code):st.session_state.fix_code=code
     def pick_account(name):st.session_state.mine_acct=name
+    def flip(key):st.session_state[key]=not st.session_state.get(key,False)
+    def pick_code(code,new):st.session_state['rule_pick_'+code]=new
     h=st.session_state.holdings;conf=st.session_state.strategies
     results=checkup.check(h,conf,view);flagged=[r for r in results if r['status']!='정상']
     nbad=sum(r['status']=='문제' for r in flagged);nwarn=len(flagged)-nbad
-    # 1. 계좌 점검: one box per flagged account, 「고치기」 opens the editor below.
+    # 1. 계좌 점검: one colored box per flagged account, title + one line, 「고치기 ›」 chip inside.
     with st.container(key='mine_check'):
         tags=(ui.tag(f'문제 {nbad}','bad') if nbad else '')+' '+(ui.tag(f'확인 {nwarn}','warn') if nwarn else '')
         st.markdown(f'<div class="ds-link"><h2 class="ds-h2">계좌 점검</h2><span>{tags if flagged else ui.tag("모두 정상","same")}</span></div>',unsafe_allow_html=True)
         for r in flagged:
-            first=re.sub(r"\s*\(.*?\)","",re.split(r"\.(?:\s|$)",r['issues'][0][1])[0])
-            rest=''.join(f'<small style="display:block">{escape(t)}</small>' for _,t in r['issues'][1:])
-            st.markdown(f'<div class="ds-alert {"bad" if r["status"]=="문제" else "warn"}" style="margin-bottom:4px">{escape(str(r["account"]))} · {escape(first)}{rest}</div>',unsafe_allow_html=True)
-            st.button('고치기 ›' if r['status']=='문제' else '확인 ›',on_click=open_fix,args=(r['code'],),key='fix_open_'+r['code'])
+            kind='bad' if r['status']=='문제' else 'warn'
+            with st.container(key=f'issue_{kind}_{r["code"]}'):
+                lines=''.join(f'<small>{escape(i[2])}</small>' for i in r['issues'][:1])+''.join(f'<small>· {escape(i[1])} — {escape(i[2])}</small>' for i in r['issues'][1:])
+                st.markdown(f'<div class="ds-issue"><b>{escape(str(r["account"]))} · {escape(r["issues"][0][1])}</b>{lines}</div>',unsafe_allow_html=True)
+                st.button('고치기 ›' if kind=='bad' else '확인 ›',on_click=open_fix,args=(r['code'],),key='fix_open_'+r['code'])
         ok=len(results)-len(flagged)
         if ok:st.markdown(f'<p class="ds-cap">나머지 {ok}개 계좌 · 문제 없음</p>',unsafe_allow_html=True)
+    # 고치기: one row per holding (name · role · target %), live total, then strategy-code chips.
     code=st.session_state.get('fix_code')
     if code in set(h.strategy):
-        r=next(x for x in results if x['code']==code);sub=h[h.strategy.eq(code)];total=float(sub.target_pct.sum())
+        r=next(x for x in results if x['code']==code);sub=h[h.strategy.eq(code)]
+        odd_roles={i for i in sub.role if i not in checkup.ROLES}
         with st.container(key='fix_card'):
-            st.markdown(f'<div class="ds-link"><span><b class="ds-h2">{escape(str(r["account"]))}</b> {ui.chip(code)}</span>{ui.tag(r["status"],{"문제":"bad","확인":"warn"}.get(r["status"],"same"))}</div><p class="ds-cap">{escape(r["rule"])}</p>',unsafe_allow_html=True)
-            if abs(total-100)>.01:st.markdown(f'<div class="ds-alert bad">목표 합계 {total:g}% → {abs(100-total):g}% {"모자라요" if total<100 else "넘쳐요"}</div>',unsafe_allow_html=True)
-            shown=sub[['name','ticker','role','target_pct']].rename(columns={'name':'종목','ticker':'티커','role':'역할','target_pct':'목표 (%)'})
-            with st.form('fix'+code+str(st.session_state.revision)):
-                edited=st.data_editor(shown,hide_index=True,use_container_width=True,disabled=['종목','티커'],column_config={'역할':st.column_config.SelectboxColumn(options=list(dict.fromkeys(checkup.ROLES+sub.role.tolist()))),'목표 (%)':st.column_config.NumberColumn(min_value=0.,max_value=100.,format='%g')})
-                st.markdown(ui.bar_row('합계','역할은 판정에 쓰는 값(현금·필터·레버리지)만',total,100,'#E42939' if abs(total-100)>.01 else '#12A16B'),unsafe_allow_html=True)
+            st.markdown(f'<div class="ds-link"><span><b class="ds-h2">{escape(str(r["account"]))}</b> {ui.chip(code)}</span>{ui.tag(r["status"]+(" "+str(len(r["issues"])) if r["issues"] else ""),{"문제":"bad","확인":"warn"}.get(r["status"],"same"))}</div>',unsafe_allow_html=True)
+            banner=st.empty()
+            st.markdown('<div class="ds-fix-head"><span>종목</span><span>역할</span><span>목표%</span></div>',unsafe_allow_html=True)
+            labels={'':'일반','현금':'현금','필터':'필터','레버리지':'레버리지'}
+            roles={};targets={}
+            for x in sub.itertuples():
+                bad=' bad' if x.role in odd_roles else ''
+                with st.container(key=f'fixrow{"_bad" if bad else ""}_{code}_{x.ticker}'):
+                    a,b,c=st.columns([5,3,2],vertical_alignment='center')
+                    a.markdown(f'<b class="ds-fix-name">{escape(x.name)}</b>',unsafe_allow_html=True)
+                    # Plain labels (AppTest cannot pick options through format_func); '일반' stores an empty role.
+                    options=list(labels.values())+sorted(odd_roles);shown=labels.get(x.role,x.role)
+                    pick=b.selectbox('역할',options,index=options.index(shown) if shown in options else 0,key=f'role_{code}_{x.ticker}',label_visibility='collapsed')
+                    roles[x.Index]='' if pick=='일반' else pick
+                    targets[x.Index]=c.number_input('목표%',min_value=0.,max_value=100.,value=float(x.target_pct),step=1.,format='%g',key=f'tgt_{code}_{x.ticker}',label_visibility='collapsed')
+            total=sum(targets.values())
+            if abs(total-100)>.01:banner.markdown(f'<div class="ds-alert bad">목표 합계 {total:g}% → {abs(100-total):g}% {"모자라요" if total<100 else "넘쳐요"}</div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="ds-link" style="margin-top:6px"><span class="ds-label">합계</span><b class="ds-w {"same" if abs(total-100)<=.01 else "over"}">{total:g}% / 100%</b></div>'
+                        f'<div class="ds-bar"><span style="width:{min(total,100):.1f}%;background:{"#12A16B" if abs(total-100)<=.01 else "#E42939"}"></span><i style="left:100%"></i></div>',unsafe_allow_html=True)
+            with st.container(key='nav_fix'):
                 a,b=st.columns([1,2])
-                cancel=a.form_submit_button('취소',use_container_width=True);save=b.form_submit_button('고쳐서 저장',type='primary',use_container_width=True)
-                if cancel:st.session_state.fix_code=None;st.rerun()
-                if save:
+                if a.button('취소',key='fix_cancel',use_container_width=True):st.session_state.fix_code=None;st.rerun()
+                if b.button('고쳐서 저장',type='primary',key='fix_save',use_container_width=True):
                     try:
-                        updated=h.copy();updated.loc[sub.index,['role','target_pct']]=edited[['역할','목표 (%)']].to_numpy()
+                        updated=h.copy()
+                        for idx in sub.index:updated.loc[idx,'role']=roles[idx];updated.loc[idx,'target_pct']=targets[idx]
                         st.session_state.demo=False;st.session_state.fix_code=None
                         apply({'holdings':m.validate_holdings(updated)},f'{r["account"]} 계좌를 고쳤어요.')
                     except DataError as e:st.error(str(e))
-            if not r['judged']:
-                free=[c for c in rules.ORDER if c not in set(h.strategy)]
-                labels=[f'{c} · {checkup.describe(c,checkup.params_of(conf,c))}' for c in free]
-                new=st.selectbox('전략 코드 바꾸기 (계좌 이름은 그대로)',['그대로']+labels+['직접 입력(규칙 없음)'],key='rule_for'+code).split(' · ')[0]
-                if new=='직접 입력(규칙 없음)':new=st.text_input('새 코드(영문, 예: SAMSUNG)',key='rule_text'+code).strip().upper() or '그대로'
-                if new!='그대로' and st.button(f'{code} → {new}로 바꾸기',key='rename'+code):
-                    desc=conf.loc[conf.code.eq(code),'description'];st.session_state.fix_code=None
-                    try:apply(m.change_strategy(ws(),code,new,str(r['account']),str(desc.iloc[0]) if not desc.empty else ''),f'{code}를 {new}로 바꿨어요. 계좌 이름과 과거 기록은 그대로예요.')
-                    except DataError as e:st.error(str(e))
-    # 2. 전략: judged accounts first, the rest folded.
+        if not r['judged']:
+            # Only codes that can be picked now; moving to the 2027 rules (e.g. LAA → DAA) goes through the January template.
+            free=[c for c in rules.ORDER if c not in set(h.strategy)]
+            with st.container(key='fix_codes'):
+                st.markdown(f'<b>전략 코드</b><p class="ds-cap">계좌 이름은 그대로 두고 코드만 바꿔요. 지금 {escape(code)} · {escape(checkup.describe(code,checkup.params_of(conf,code)))}</p>',unsafe_allow_html=True)
+                cols=st.columns(len(free)+1)
+                for col,c in zip(cols,free+['직접 입력']):col.button(c,on_click=pick_code,args=(code,c),key=f'chip_{code}_{c}',use_container_width=True)
+                new=st.session_state.get('rule_pick_'+code)
+                if new=='직접 입력':new=st.text_input('새 코드(영문, 예: SAMSUNG)',key='rule_text'+code).strip().upper() or None
+                if new:
+                    st.markdown(f'<p class="ds-cap">{escape(new)} · {escape(checkup.describe(new,checkup.params_of(conf,new)))}</p>',unsafe_allow_html=True)
+                    if st.button(f'{code} → {new}로 바꾸기',key='rename'+code,type='primary'):
+                        desc=conf.loc[conf.code.eq(code),'description'];st.session_state.fix_code=None;st.session_state.pop('rule_pick_'+code,None)
+                        try:apply(m.change_strategy(ws(),code,new,str(r['account']),str(desc.iloc[0]) if not desc.empty else ''),f'{code}를 {new}로 바꿨어요. 계좌 이름과 과거 기록은 그대로예요.')
+                        except DataError as e:st.error(str(e))
+    # 2. 전략: judged accounts first, the rest folded; the 2027 change in green at the end.
+    nxt={s.get('replaces'):s['code'] for s in load_template()['strategies'] if s.get('replaces')}
     def strategy_row(r):
+        p=checkup.params_of(conf,r['code']);later=f'2027 → {nxt[r["code"]]}' if r['code'] in nxt else ('2027부터 판정' if r['code']=='KSP' and not r['judged'] else '')
         return (f'<div class="ds-strat"><span class="ds-strat-badge" style="background:{ui.strategy_color(r["code"])}">{escape(r["code"])}</span>'
-                f'<span><b>{escape(checkup.short_title(r["code"],checkup.params_of(conf,r["code"])))}</b><small>{escape(r["rule"])}</small></span></div>')
+                f'<span><b>{escape(checkup.short_title(r["code"],p))}</b><small>{escape(r["rule"])}{" · <em class=ds-next>"+escape(later)+"</em>" if later else ""}</small></span></div>')
     main=[r for r in results if r['judged'] or r['code']=='KSP'];others=[r for r in results if r not in main]
-    fold=f'<details><summary class="ds-label">{"·".join(r["code"] for r in others)} 보기</summary>{"".join(strategy_row(r) for r in others)}</details>' if others else ''
+    fold=f'<details class="ds-fold"><summary>{"·".join(r["code"] for r in others)} 보기</summary>{"".join(strategy_row(r) for r in others)}</details>' if others else ''
     st.markdown(ui.card(f'<div class="ds-link"><h2>전략</h2><span class="ds-label">계좌 {len(main)} · 보유만 {len(others)}</span></div>{"".join(strategy_row(r) for r in main)}{fold}'),unsafe_allow_html=True)
-    # 3. Account card: quantities per holding, cash amount, save.
+    # 3. Account card: quantities per holding (live expected weight), cash amount, search + save side by side.
     accounts=list(dict.fromkeys(h.account))
     if accounts:
         if st.session_state.get('mine_acct') not in accounts:st.session_state.mine_acct=accounts[0]
@@ -459,9 +486,12 @@ elif page=='내 자산':
             acct=st.selectbox('계좌',accounts,key='mine_acct',label_visibility='collapsed')
             sub=h[h.account.eq(acct)];code=sub.strategy.iloc[0]
             value=view.loc[view.account.eq(acct),'value'].sum() if view is not None and view.loc[view.account.eq(acct),'value'].notna().all() else None
-            st.markdown(f'<div class="ds-link"><span><b class="ds-h2">{escape(acct)}</b> {ui.chip(code)}</span><b>{ui.won(value,unit=False)}</b></div>',unsafe_allow_html=True)
-            st.button('전략 바꾸기 ›',on_click=open_fix,args=(code,),key='mine_change_rule')
-            # One row per holding (name, code · class · target, −/+ box). No form, so every change
+            st.markdown(f'<div class="ds-link"><span><b class="ds-h2">{escape(acct)}</b></span><b>{ui.won(value,unit=False)}</b></div>',unsafe_allow_html=True)
+            with st.container(key='mine_code_row'):
+                a,b=st.columns([1,3],vertical_alignment='center')
+                a.markdown(ui.chip(code),unsafe_allow_html=True)
+                b.button('전략 바꾸기 ›',on_click=open_fix,args=(code,),key='mine_change_rule')
+            # One row per holding (name, code · class · target, − box +). No form, so every change
             # redraws at once with the account weight the new quantities would give.
             frac=bool(dict(zip(conf.code,conf.fractional_us)).get(code,False)) if 'fractional_us' in conf else False
             new_shares={};slots=[]
@@ -478,40 +508,47 @@ elif page=='내 자산':
             dirty=[t for t in new_shares if abs(new_shares[t]-float(sub.set_index("ticker").shares[t]))>1e-9]
             for slot,r,cash,gold in slots:
                 changed=r.ticker in dirty
-                sub_line='현금 · 원' if cash else f'{escape(r.ticker)} · {escape(r.category)}'+(' · g' if gold else '')
-                sub_line+=f' · 목표 {r.target_pct:g}%'
+                sub_line=('현금' if cash else f'{escape(r.ticker)} · {escape(r.category)}'+(' · g' if gold else ''))+f' · 목표 {r.target_pct:g}%'
                 if exp:
                     weight=ui.weight_text(exp[0][r.ticker],r.target_pct).replace(f' / {r.target_pct:g}%','')
                     # Once any quantity changes, every row's share is an estimate (the account total moves).
                     est=f'<small class="ds-q-est">{"예상" if dirty else "지금"} {weight}'+(f' <span class="ds-label">(지금 {now.get(r.ticker,0):.1f}%)</span>' if dirty else '')+'</small>'
                 else:est='<small class="ds-q-est ds-label">가격을 불러오면 비중이 나와요</small>'
-                slot.markdown(f'<div class="ds-q"><b>{escape(r.name)}{" "+ui.tag("변경","brand") if changed else ""}</b><small>{sub_line}</small>{est}</div>',unsafe_allow_html=True)
+                name='현금 (예수금)' if cash else r.name
+                slot.markdown(f'<div class="ds-q"><b>{escape(name)}{" "+ui.tag("변경","brand") if changed else ""}</b><small>{sub_line}</small>{est}</div>',unsafe_allow_html=True)
             if exp and dirty:
                 st.markdown(f'<p class="ds-cap">바꾼 수량으로 계산한 예상 평가액 <b style="color:var(--text)">{ui.won(exp[1],unit=False)}</b> · 지금 가격 기준</p>',unsafe_allow_html=True)
-            if st.button('저장' if not dirty else f'저장 ({len(dirty)}개 바뀜)',type='primary',use_container_width=True,key='mine_save',disabled=not dirty):
-                try:
-                    updated=h.copy()
-                    for r in sub.itertuples():updated.loc[r.Index,'shares']=new_shares[r.ticker]
-                    st.session_state.demo=False;apply({'holdings':m.validate_holdings(updated)},f'{acct} 수량을 저장했어요.')
-                except DataError as e:st.error(str(e))
-            with st.expander('+ 종목 검색·추가'):
+            with st.container(key='nav_mine'):
+                a,b=st.columns(2)
+                a.button('+ 종목 검색·추가',on_click=flip,args=('mine_search',),key='mine_search_btn',use_container_width=True)
+                if b.button('저장' if not dirty else f'저장 ({len(dirty)}개 바뀜)',type='primary',use_container_width=True,key='mine_save',disabled=not dirty):
+                    try:
+                        updated=h.copy()
+                        for r in sub.itertuples():updated.loc[r.Index,'shares']=new_shares[r.ticker]
+                        st.session_state.demo=False;apply({'holdings':m.validate_holdings(updated)},f'{acct} 수량을 저장했어요.')
+                    except DataError as e:st.error(str(e))
+            if st.session_state.get('mine_search'):
                 asset=picker('mine'+code)
                 with st.form('mine_add'+code):
                     shares=st.number_input('보유수량',min_value=0.,step=1.,format='%g');target=st.number_input('목표비중 (%)',min_value=0.,max_value=100.,step=1.)
                     if st.form_submit_button('이 계좌에 추가'):
-                        try:apply({'holdings':m.add_asset(h,code,asset,shares,target)},'종목을 추가했어요.')
+                        try:st.session_state.mine_search=False;apply({'holdings':m.add_asset(h,code,asset,shares,target)},'종목을 추가했어요.')
                         except DataError as e:st.error(str(e))
-    # 4. 금 현물 and 입출금 rows.
-    gold=h[h.ticker.eq(m.GOLD_TICKER)]
+    # 4. 금 현물 and 입출금 rows: dot, title, gray line, small link on the right.
+    gold=h[h.ticker.eq(m.GOLD_TICKER)];cf=st.session_state.cashflows;principal=performance.summary(1.,cf,day)
     with st.container(key='mine_rows'):
         if not gold.empty:
             g=float(gold.shares.sum());per=view.loc[view.ticker.eq(m.GOLD_TICKER)] if view is not None else pd.DataFrame()
             per_g=float(per.close.iloc[0]*per.fx.iloc[0]) if not per.empty and pd.notna(per.close.iloc[0]) else None
-            st.markdown(f'<div class="ds-link"><span><b>금 현물</b><small>{g:,g}g × 국제시세{" · 1g 약 "+ui.won(per_g,unit=False) if per_g else ""}</small></span></div>',unsafe_allow_html=True)
-            st.button('금 g 수 수정 ›',on_click=pick_account,args=(str(gold.account.iloc[0]),),key='mine_gold')
-        cf=st.session_state.cashflows;principal=performance.summary(1.,cf,day)
-        st.markdown(f'<div class="ds-link" style="margin-top:8px"><span><b>입출금 기록</b><small>날짜·계좌·금액·메모{" · 원금 "+ui.won(principal["principal"],unit=False) if principal else ""}</small></span></div>',unsafe_allow_html=True)
-        with st.expander('입출금 추가 · 목록'):
+            with st.container(key='row_gold'):
+                a,b=st.columns([4,1],vertical_alignment='center')
+                a.markdown(f'<div class="ds-row"><i style="background:{ui.asset_color("금")}"></i><span><b>금 현물</b><small>{g:,g}g × 국제시세{" · 1g 약 "+ui.won(per_g,unit=False) if per_g else ""}</small></span></div>',unsafe_allow_html=True)
+                b.button('수정 ›',on_click=pick_account,args=(str(gold.account.iloc[0]),),key='mine_gold')
+        with st.container(key='row_cf'):
+            a,b=st.columns([4,1],vertical_alignment='center')
+            a.markdown(f'<div class="ds-row"><i style="background:{ui.asset_color("현금")}"></i><span><b>입출금 기록</b><small>날짜·계좌·금액·메모{" · 원금 "+ui.won(principal["principal"],unit=False) if principal else ""}</small></span></div>',unsafe_allow_html=True)
+            b.button('추가 ›',on_click=flip,args=('show_cf',),key='mine_cf')
+        if st.session_state.get('show_cf'):
             with st.form('cashflow_add'):
                 d=st.date_input('날짜',day,key='cf_date');acct=st.selectbox('계좌',accounts,key='cf_acct')
                 kind=st.radio('구분',['입금','출금'],horizontal=True,key='cf_kind');amount=st.number_input('금액(원)',min_value=0.,step=100000.,format='%.0f',key='cf_amount')
@@ -526,9 +563,10 @@ elif page=='내 자산':
                 drop=st.selectbox('지울 기록',['선택 안 함']+[f'{i} · {r.date} · {ui.won(pd.to_numeric(r.amount))}' for i,r in recent.iterrows()],key='cf_drop')
                 if drop!='선택 안 함' and st.button('이 기록 지우기',key='cf_drop_go'):
                     apply({'cashflows':cf.drop(index=int(drop.split(' · ')[0])).reset_index(drop=True)},'입출금 기록을 지웠어요.')
-    # 5. 고급 설정: the earlier settings tabs.
-    # A switch, not an expander: the tabs below contain expanders, which Streamlit cannot nest.
-    if st.toggle('고급 설정 · 2027 템플릿 · 백업·복원',key='show_advanced'):
+    # 5. 고급 설정: one folded row (a button, since the tabs below hold expanders that cannot sit in an expander).
+    opened=st.session_state.get('show_advanced',False)
+    st.button(f'고급 설정 · 2027 템플릿 · 백업·복원 {"⌃" if opened else "⌄"}',on_click=flip,args=('show_advanced',),key='adv_toggle',use_container_width=True)
+    if opened:
         tabs=st.tabs(['전략 관리','종목·수량·비중','2027 전략 템플릿','원장·백업'])
         with tabs[0]:
             with st.expander('새 전략 추가',expanded=st.session_state.holdings.empty):

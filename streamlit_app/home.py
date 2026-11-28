@@ -8,7 +8,7 @@ from streamlit_app.manual import GOLD_TICKER
 def account_status(code,judged,check):
     """Small gray text next to the code chip: what the app does with this account."""
     issues=check['issues'] if check else []
-    bad=sum(l=='문제' for l,_ in issues);warn=sum(l=='확인' for l,_ in issues)
+    bad=sum(i[0]=='문제' for i in issues);warn=sum(i[0]=='확인' for i in issues)
     if bad:return ui.tag(f'문제 {bad}','bad')
     if warn:return ui.tag(f'확인 {warn}','warn')
     if judged:return '판정함'

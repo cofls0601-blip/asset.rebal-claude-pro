@@ -15,14 +15,14 @@ class CheckupTests(unittest.TestCase):
                     ('SSO','일반계좌 2','CASH','현금','KR','현금','현금',0,0),('GOLD','금 현물','GC=F','금','US','금','',100,1)])
         out={r['code']:r for r in check(h)}
         self.assertEqual(out['SSO']['status'],'문제')
-        texts=' '.join(t for _,t in out['SSO']['issues'])
+        texts=' '.join(' '.join(i[1:]) for i in out['SSO']['issues'])
         self.assertIn('130%',texts);self.assertIn('「-10% 트리거」',texts)
-        self.assertIn('GOLD_G',' '.join(t for _,t in out['GOLD']['issues']))
+        self.assertIn('GOLD_G',' '.join(' '.join(i[1:]) for i in out['GOLD']['issues']))
         self.assertEqual([r['code'] for r in check(h)][-1],'GOLD')  # both are 문제; order is stable
 
     def test_digit_ticker_marked_us(self):
         h=holdings([('HANA','일반계좌 1','5930','삼성전자','US','신흥국 주식','',100,1)])
-        self.assertIn('6자리',check(h)[0]['issues'][0][1])
+        self.assertIn('6자리',check(h)[0]['issues'][0][2])
 
     def test_clean_account_and_rule_sentence(self):
         h=holdings([('ISA','ISA','225040','S&P 2배','KR','선진국 주식','레버리지',100,1),('ISA','ISA','CASH','현금','KR','현금','현금',0,0)])
@@ -34,13 +34,13 @@ class CheckupTests(unittest.TestCase):
     def test_price_missing_and_large_gap_use_the_view(self):
         h=holdings([('GSM','연금','133690','나스닥100','KR','선진국 주식','',80,1),('GSM','연금','CASH','현금','KR','현금','현금',20,0)])
         v=h.assign(value=[100.,0.],weight=[100.,0.])
-        self.assertIn('차이가 큽니다',check(h,view=v)[0]['issues'][0][1])
+        self.assertIn('목표와 실제 차이가 20%p 넘어요',check(h,view=v)[0]['issues'][0][1])
         v2=h.assign(value=[float('nan'),0.],weight=[float('nan'),float('nan')])
-        self.assertIn('가격을 불러오지 못한',check(h,view=v2)[0]['issues'][0][1])
+        self.assertIn('가격을 못 불러온',check(h,view=v2)[0]['issues'][0][1])
 
     def test_shared_account_name(self):
         h=holdings([('HANA','일반계좌 1','CASH','현금','KR','현금','현금',100,0),('EM','일반계좌 1','CASH','현금','KR','현금','현금',100,0)])
-        self.assertTrue(all(any('같은 계좌 이름' in t for _,t in r['issues']) for r in check(h)))
+        self.assertTrue(all(any('같은 계좌 이름' in i[1] for i in r['issues']) for r in check(h)))
 
 
 
