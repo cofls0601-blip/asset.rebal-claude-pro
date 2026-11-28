@@ -138,6 +138,17 @@ class UITests(unittest.TestCase):
   self.assertEqual(at.session_state['holdings'].target_pct.tolist(),[70.,30.]);self.assertEqual(at.session_state['holdings'].role.iloc[0],'레버리지')
   self.assertNotIn('130%',' '.join(x.value for x in at.markdown))
 
+ def test_checkup_survives_two_part_items(self):
+  from streamlit_app import checkup
+  real=checkup.check
+  def old_shape(*a,**k):return [dict(r,issues=[i[:2] for i in r['issues']]) for r in real(*a,**k)]
+  with patch.object(checkup,'check',old_shape):
+   at=self.start()
+   h=pd.DataFrame([dict(strategy='SSO',account='일반계좌 2',ticker='CASH',name='현금',market='KR',category='현금',role='현금',target_pct=30.,shares=0.),
+                   dict(strategy='SSO',account='일반계좌 2',ticker='SSO',name='SSO',market='US',category='선진국 주식',role='x',target_pct=10.,shares=0.)])
+   at.session_state['holdings']=m.validate_holdings(h);at.run();self.assertFalse(at.exception)
+   self.assertIn('목표 합계가 40%예요',' '.join(x.value for x in at.markdown))
+
  def test_checkup_renames_codes_but_keeps_account_names(self):
   at=self.start()
   h=pd.DataFrame([dict(strategy='EM',account='삼성 소액',ticker='005930',name='삼성전자',market='KR',category='신흥국 주식',role='',target_pct=100.,shares=1.),

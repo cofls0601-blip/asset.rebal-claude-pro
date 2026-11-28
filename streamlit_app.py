@@ -17,7 +17,7 @@ from streamlit_app.ledger import TABLES, empty_workspace, backup_bytes, restore_
 from streamlit_app.sheets_sync import load_workspace, save_workspace
 from streamlit_app.template import apply_template, load_template, mapping_table
 
-APP_VERSION='2.1.0 · 2026-11-28'
+APP_VERSION='2.1.1 · 2026-11-28'
 st.set_page_config(page_title='Rebalance · 자산배분',page_icon='◈',layout='wide')
 st.markdown('<style>'+Path(__file__).with_name('streamlit_app').joinpath('theme.css').read_text()+'</style>',unsafe_allow_html=True)
 
@@ -461,7 +461,8 @@ elif page=='내 자산':
         for r in flagged:
             kind='bad' if r['status']=='문제' else 'warn'
             with st.container(key=f'issue_{kind}_{r["code"]}'):
-                lines=''.join(f'<small>{escape(i[2])}</small>' for i in r['issues'][:1])+''.join(f'<small>· {escape(i[1])} — {escape(i[2])}</small>' for i in r['issues'][1:])
+                # An item is (level, title, detail); tolerate a missing detail (an older module still loaded on the server).
+                lines=''.join(f'<small>{escape(str(i[2]))}</small>' for i in r['issues'][:1] if len(i)>2)+''.join(f'<small>· {escape(str(i[1]))}{" — "+escape(str(i[2])) if len(i)>2 else ""}</small>' for i in r['issues'][1:])
                 st.markdown(f'<div class="ds-issue"><b>{escape(str(r["account"]))} · {escape(r["issues"][0][1])}</b>{lines}</div>',unsafe_allow_html=True)
                 st.button('고치기 ›' if kind=='bad' else '확인 ›',on_click=open_fix,args=(r['code'],),key='fix_open_'+r['code'])
         ok=len(results)-len(flagged)
