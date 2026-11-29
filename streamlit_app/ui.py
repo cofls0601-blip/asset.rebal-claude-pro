@@ -98,11 +98,12 @@ def legend(items):
     return '<div class="ds-legend">'+''.join(f'<span><i style="background:{c}"></i>{escape(n)}</span>' for n,c in items)+'</div>'
 
 
-def order_line(side,name,shares,amount,note=''):
+def order_line(side,name,shares,amount,note='',role=''):
     """One-line rebalancing: ↓ 매도 41주 · 약 537만 (blue) / ↑ 매수 (red); a note (e.g. cut for lack of cash) sits under the name in orange."""
     kind='sell' if side=='매도' else 'buy'
     extra=f'<small class="ds-order-note">{escape(note)}</small>' if note else ''
-    return (f'<div class="ds-order {kind}"><span class="ds-order-icon">{"↓" if kind=="sell" else "↑"}</span><b>{escape(name)}{extra}</b>'
+    tag=f'<small class="ds-order-role">{escape(role)}</small>' if role else ''
+    return (f'<div class="ds-order {kind}"><span class="ds-order-icon">{"↓" if kind=="sell" else "↑"}</span><b>{tag}{escape(name)}{extra}</b>'
             f'<span class="ds-order-act">{escape(side)} {shares:,g}주 · 약 {won(amount,unit=False)}</span></div>')
 
 

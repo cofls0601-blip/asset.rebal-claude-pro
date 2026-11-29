@@ -147,7 +147,15 @@ class UITests(unittest.TestCase):
    h=pd.DataFrame([dict(strategy='SSO',account='일반계좌 2',ticker='CASH',name='현금',market='KR',category='현금',role='현금',target_pct=30.,shares=0.),
                    dict(strategy='SSO',account='일반계좌 2',ticker='SSO',name='SSO',market='US',category='선진국 주식',role='x',target_pct=10.,shares=0.)])
    at.session_state['holdings']=m.validate_holdings(h);at.run();self.assertFalse(at.exception)
-   self.assertIn('역할 칸에 판정에 안 쓰는 값이 있어요',' '.join(x.value for x in at.markdown))  # title only, no crash
+   self.assertIn('역할을 정해 주세요',' '.join(x.value for x in at.markdown))  # title only, no crash
+
+ def test_roles_saved_as_suggested_in_one_click(self):
+  at=self.start()
+  h=pd.DataFrame([dict(strategy='SSO',account='일반계좌 2',ticker='SSO',name='SSO',market='US',category='선진국 주식',role='-10% 트리거',target_pct=70.,shares=1.),
+                  dict(strategy='SSO',account='일반계좌 2',ticker='CASH',name='현금',market='KR',category='현금',role='',target_pct=30.,shares=0.)])
+  at.session_state['holdings']=m.validate_holdings(h);at.run();self.assertIn('-10% 트리거」 → 레버리지',' '.join(x.value for x in at.markdown))
+  at.button(key='roles_all').click().run();self.assertFalse(at.exception)
+  self.assertEqual(at.session_state['holdings'].role.tolist(),['레버리지','현금 대기'])
 
  def test_checkup_renames_codes_but_keeps_account_names(self):
   at=self.start()

@@ -68,6 +68,7 @@ def monthly_trend(series,day):
 
 def check_gsm(sub,day,fetch,params=None):
     current=current_weights(sub);cash=cash_of(sub,params);rows=sub[~sub.ticker.isin(['CASH',cash])]
+    if rows.role.eq('후보').any():rows=rows[rows.role.eq('후보')]  # roles chosen in the sheet decide the candidates
     if rows.empty:raise DataError('후보 종목이 없습니다')
     if rows[['close','sma10','return12']].isna().any().any():raise DataError('후보의 SMA·12개월 수익률 자료가 부족합니다')
     evidence=[{'종목':r.name,'종가':round(r.close,2),'10개월 SMA':round(r.sma10,2),'12개월(%)':round(r.return12,2),'판정':'SMA 위' if r.close>r.sma10 else 'SMA 아래'} for r in rows.itertuples()]
@@ -198,6 +199,11 @@ def check_daa(sub,day,fetch,params=None):
     current=current_weights(sub);cash=cash_of(sub,p)
     names=dict(zip(sub.ticker,sub.name))
     offense=[str(t).upper() for t in p['offense']];defense=str(p['defense']).upper();top=int(p['top'])
+    # Roles chosen in the sheet (공격 / 방어 / 공격·방어) replace the template lists.
+    marked=sub[sub.role.isin(['공격','공격·방어'])].ticker.tolist()
+    if marked:offense=marked
+    guard=sub[sub.role.isin(['방어','공격·방어'])].ticker.tolist()
+    if len(guard)==1:defense=guard[0]
     missing=[t for t in offense+[defense] if t not in current]
     if missing:raise DataError(f'보유표에 DAA 후보가 없습니다: {", ".join(missing)} (설정 → 2027 전략 템플릿 적용)')
     if cash=='CASH':raise DataError(f'방어용 단기채권({p["cash"]}) 행이 필요합니다')
@@ -241,8 +247,11 @@ def check_kr_half(code,sub,day,fetch,params=None):
     month월에는 국내 한 종목이 국내 몫의 max_pct%를 넘으면 넘는 만큼 현금으로."""
     p={**KR_HALF_DEFAULT,**(params or {})}
     current=current_weights(sub);cash=cash_of(sub,p);spx=str(p['spx']).upper()
+    marked=sub[sub.role.eq('S&P500')].ticker.tolist()
+    if len(marked)==1:spx=marked[0]
     if spx not in current:raise DataError(f'S&P500 종목({spx}) 행이 필요합니다')
     kr=[t for t in current if t not in ('CASH',cash,spx)]
+    if sub.role.eq('국내 주식').any():kr=[t for t in sub[sub.role.eq('국내 주식')].ticker if t in current]
     names=dict(zip(sub.ticker,sub.name))
     s=clean(fetch(str(p['signal']),'KR',day),day)
     months=s.resample('ME').last().dropna()

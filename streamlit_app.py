@@ -17,7 +17,7 @@ from streamlit_app.ledger import TABLES, empty_workspace, backup_bytes, restore_
 from streamlit_app.sheets_sync import load_workspace, save_workspace
 from streamlit_app.template import apply_template, load_template, mapping_table
 
-APP_VERSION='2.3.0 · 2026-11-29'
+APP_VERSION='2.4.0 · 2026-11-29'
 st.set_page_config(page_title='Rebalance · 자산배분',page_icon='◈',layout='wide')
 st.markdown('<style>'+Path(__file__).with_name('streamlit_app').joinpath('theme.css').read_text()+'</style>',unsafe_allow_html=True)
 
@@ -324,8 +324,9 @@ elif page=='월말 리밸런싱' and view is not None:
         for k,d in enumerate(todo,1):
             sub=view[view.strategy.eq(d['code'])];orders,notes=plan_orders(sub,d['targets'],bool(fractional.get(d['code'],False)))
             names=dict(zip(sub.ticker,sub.name));cats=dict(zip(sub.ticker,sub.category))
-            moves=''.join(ui.bar_row(names.get(t,t),'',d['current'].get(t,0),w,ui.asset_color(cats.get(t,''))) for t,w in d['targets'].items() if t!='CASH' and abs(w-d['current'].get(t,0))>.5)
-            lines=''.join(ui.order_line(o['side'],o['name'],o['shares'],o['amount'],f'현금 부족으로 {o["cut"]:,g}주 줄임' if o.get('cut') else '') for o in orders)
+            role=checkup.roles_for(sub,d['code'],checkup.params_of(st.session_state.strategies,d['code']))  # why this holding moves
+            moves=''.join(ui.bar_row(names.get(t,t),role.get(t,''),d['current'].get(t,0),w,ui.asset_color(cats.get(t,''))) for t,w in d['targets'].items() if t!='CASH' and abs(w-d['current'].get(t,0))>.5)
+            lines=''.join(ui.order_line(o['side'],o['name'],o['shares'],o['amount'],f'현금 부족으로 {o["cut"]:,g}주 줄임' if o.get('cut') else '',role.get(o['ticker'],'')) for o in orders)
             cash=float(sub.loc[sub.ticker.eq('CASH'),'value'].sum())+sum(o['amount'] if o['side']=='매도' else -o['amount'] for o in orders);total=float(sub.value.sum())
             left=f'<div class="ds-link ds-left"><span>매매 후 남는 현금</span><b>{ui.won(cash,unit=False)} ({cash/total*100 if total else 0:.1f}%)</b></div>' if orders else ''
             evidence=''
@@ -465,18 +466,28 @@ elif page=='내 자산':
                 lines=''.join(f'<small>{escape(str(i[2]))}</small>' for i in r['issues'][:1] if len(i)>2)+''.join(f'<small>· {escape(str(i[1]))}{" — "+escape(str(i[2])) if len(i)>2 else ""}</small>' for i in r['issues'][1:])
                 st.markdown(f'<div class="ds-issue"><b>{escape(str(r["account"]))} · {escape(r["issues"][0][1])}</b>{lines}</div>',unsafe_allow_html=True)
                 st.button('고치기 ›' if kind=='bad' else '확인 ›',on_click=open_fix,args=(r['code'],),key='fix_open_'+r['code'])
+        unset=[r['code'] for r in flagged if any(i[1]=='역할을 정해 주세요' for i in r['issues'])]
+        if unset and st.button(f'역할 제안대로 한 번에 저장 ({len(unset)}개 계좌)',key='roles_all',type='primary',use_container_width=True):
+            try:
+                updated=h.copy()
+                for c in unset:
+                    part=updated[updated.strategy.eq(c)];given=checkup.roles_for(part,c,checkup.params_of(conf,c))
+                    updated.loc[part.index,'role']=part.ticker.map(given).values
+                st.session_state.demo=False;apply({'holdings':m.validate_holdings(updated)},f'{len(unset)}개 계좌의 역할을 저장했어요. 바꾸려면 「확인 ›」에서 고르세요.')
+            except DataError as e:st.error(str(e))
         ok=len(results)-len(flagged)
         if ok:st.markdown(f'<p class="ds-cap">{"나머지 "+str(ok)+"개 계좌" if flagged else str(ok)+"개 계좌 모두"} · 문제 없음</p>',unsafe_allow_html=True)
     # 고치기: one row per holding (name · role · target %), live total, then strategy-code chips.
     code=st.session_state.get('fix_code')
     if code in set(h.strategy):
         r=next(x for x in results if x['code']==code);sub=h[h.strategy.eq(code)]
-        odd_roles={i for i in sub.role if i not in checkup.ROLES};fixed=checkup.uses_target(code)
+        fp=checkup.params_of(conf,code);options=checkup.ROLE_OPTIONS[checkup.role_kind(code,fp)]
+        suggested=checkup.roles_for(sub,code,fp);odd_roles={i for i in sub.role if i not in options};fixed=checkup.uses_target(code)
         with st.container(key='fix_card'):
             st.markdown(f'<div class="ds-link"><span><b class="ds-h2">{escape(str(r["account"]))}</b> {ui.chip(code)}</span>{ui.tag(r["status"]+(" "+str(len(r["issues"])) if r["issues"] else ""),{"문제":"bad","확인":"warn"}.get(r["status"],"same"))}</div>',unsafe_allow_html=True)
             banner=st.empty()
-            st.markdown(f'<div class="ds-fix-head{"" if fixed else " two"}"><span>종목</span><span>역할</span>{"<span>고정%</span>" if fixed else ""}</div>',unsafe_allow_html=True)
-            labels={'':'일반','현금':'현금','필터':'필터','레버리지':'레버리지'}
+            st.markdown('<p class="ds-cap ds-roles">'+' · '.join(f'<b>{escape(o)}</b> {escape(checkup.ROLE_HELP[o])}' for o in options)+(' · 빨간 칸은 예전 값이라 제안한 역할을 넣어 뒀어요' if odd_roles else '')+'</p>'
+                        f'<div class="ds-fix-head{"" if fixed else " two"}"><span>종목</span><span>역할</span>{"<span>고정%</span>" if fixed else ""}</div>',unsafe_allow_html=True)
             roles={};targets={}
             for x in sub.itertuples():
                 bad=' bad' if x.role in odd_roles else ''
@@ -484,9 +495,8 @@ elif page=='내 자산':
                     cols=st.columns([5,3,2] if fixed else [5,4],vertical_alignment='center');a,b=cols[:2];c=cols[-1]
                     a.markdown(f'<b class="ds-fix-name">{escape(x.name)}</b>',unsafe_allow_html=True)
                     # Plain labels (AppTest cannot pick options through format_func); '일반' stores an empty role.
-                    options=list(labels.values())+sorted(odd_roles);shown=labels.get(x.role,x.role)
-                    pick=b.selectbox('역할',options,index=options.index(shown) if shown in options else 0,key=f'role_{code}_{x.ticker}',label_visibility='collapsed')
-                    roles[x.Index]='' if pick=='일반' else pick
+                    # Only this rule's roles; an old or empty value starts on the role the rule gives it today.
+                    roles[x.Index]=b.selectbox('역할',options,index=options.index(suggested[x.ticker]),key=f'role_{code}_{x.ticker}',label_visibility='collapsed')
                     if fixed:targets[x.Index]=c.number_input('목표%',min_value=0.,max_value=100.,value=float(x.target_pct),step=1.,format='%g',key=f'tgt_{code}_{x.ticker}',label_visibility='collapsed')
             total=sum(targets.values()) if fixed else 100.
             if fixed and abs(total-100)>.01:banner.markdown(f'<div class="ds-alert bad">목표 합계 {total:g}% → {abs(100-total):g}% {"모자라요" if total<100 else "넘쳐요"}</div>',unsafe_allow_html=True)

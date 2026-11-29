@@ -9,13 +9,53 @@ import pandas as pd
 from streamlit_app import rules
 from streamlit_app.manual import GOLD_TICKER
 
-ROLES=['','현금','필터','레버리지']  # the only role values the rules read
+ROLES=['','현금','필터','레버리지']  # 2026 role values (kept for old sheets)
+# Role dropdown per kind of rule (user decision 2026-11-29): the role says why the rule buys or sells a holding.
+ROLE_OPTIONS={'GSM':['후보','현금 대기'],'LAA':['고정','필터','현금'],'DAA':['공격','방어','공격·방어','현금 대기','정리'],
+              'LADDER':['레버리지','현금 대기'],'KR_HALF':['국내 주식','S&P500','현금'],'HOLD':['보유','현금']}
+ROLE_HELP={'후보':'평균선 위 후보 중 12개월 수익률 상위에 80%','현금 대기':'남는 몫이나 대피한 돈을 두는 곳',
+           '고정':'분기 말에 고정 비중으로 복원','필터':'평균선 아래면 그 몫을 현금으로','현금':'다른 종목에서 빠진 몫을 받음',
+           '공격':'시장이 좋으면 점수 상위 종목에 나눠 담음','방어':'위험 신호가 켜지면 옮겨 가는 곳','공격·방어':'공격 후보이면서 방어 자산',
+           '레버리지':'하락·추세에 따라 사고파는 종목','국내 주식':'계좌의 절반, 시장 약세면 그 절반을 현금으로','S&P500':'계좌의 나머지 절반',
+           '보유':'사고팔지 않고 금액만 셈','정리':'전략 목록에서 빠져서 팔 종목'}
 # Strategies whose rule reads the sheet's target column (LAA restores its fixed weights at quarter end).
 # Everywhere else the column only holds what the app wrote when you confirmed a month (step 2), so nobody edits it.
 TARGET_CODES={'LAA'}
 
 
 def uses_target(code):return str(code) in TARGET_CODES
+
+
+def role_kind(code,params):
+    p=params or {}
+    if code in ('GSM','LAA','DAA'):return code
+    if code in ('SSO','ISA'):return 'LADDER'
+    if code=='KSP' or (code=='EM' and p.get('mode')=='kr_half'):return 'KR_HALF'
+    return 'HOLD'
+
+
+def suggest_role(kind,ticker,name,role,params):
+    """The stored role when it is one of this rule's roles, else the role the rule gives this holding today."""
+    if role in ROLE_OPTIONS[kind]:return role
+    p=params or {};t=str(ticker).upper();is_cash=t=='CASH' or t==str(p.get('cash','CASH')).upper()
+    if kind=='GSM':return '현금 대기' if is_cash else '후보'
+    if kind=='LAA':return '현금' if t=='CASH' else '필터' if role=='필터' or any(w in str(name).upper() for w in rules.LAA_FILTER_WORDS) else '고정'
+    if kind=='DAA':
+        d={**rules.DAA_DEFAULT,**p};offense={str(x).upper() for x in d['offense']};defense=str(d['defense']).upper()
+        if is_cash:return '현금 대기'
+        if t in offense:return '공격·방어' if t==defense else '공격'
+        return '방어' if t==defense else '정리'  # e.g. an LAA holding left over after the 2027 template
+    if kind=='LADDER':return '현금 대기' if is_cash else '레버리지'
+    if kind=='KR_HALF':
+        spx=str({**rules.KR_HALF_DEFAULT,**p}['spx']).upper()
+        return '현금' if is_cash else 'S&P500' if t==spx else '국내 주식'
+    return '현금' if t=='CASH' else '보유'
+
+
+def roles_for(sub,code,params):
+    """{ticker: role} for one strategy, stored roles where valid, suggestions elsewhere."""
+    kind=role_kind(code,params)
+    return {r.ticker:suggest_role(kind,r.ticker,r.name,r.role,params) for r in sub.itertuples()}
 
 
 def params_of(strategies,code):
@@ -58,8 +98,15 @@ def check(holdings,strategies=None,view=None):
         total=float(sub.target_pct.sum())
         # Each finding: (level, short title with the number, one plain sentence of what to do).
         if uses_target(code) and not math.isclose(total,100,abs_tol=.01):issues.append(('문제',f'고정 비중 합계가 {total:g}%예요','분기 말 복원에 쓰는 고정 비중이라 100%가 되어야 해요'))
-        odd=sorted({r for r in sub.role if r not in ROLES})
-        if odd:issues.append(('확인','역할 칸에 판정에 안 쓰는 값이 있어요',', '.join(f'「{r}」' for r in odd)+' → 비우거나 현금·필터·레버리지 중에서 고르세요'))
+        kind=role_kind(code,p);opts=ROLE_OPTIONS[kind]
+        unset=[r for r in sub.itertuples() if r.role not in opts]
+        if unset:
+            x=unset[0];old=f'「{x.role}」' if x.role else '빈칸'
+            issues.append(('확인','역할을 정해 주세요',f'{len(unset)}개 종목 · 예: {x.name} {old} → {suggest_role(kind,x.ticker,x.name,x.role,p)} · 「확인 ›」에서 저장하면 돼요'))
+        roles=list(sub.role)
+        if kind=='LADDER' and roles.count('레버리지')>1:issues.append(('문제','레버리지 종목이 여러 개예요','살 종목을 하나로 정할 수 없어요. 하나만 레버리지로 두세요'))
+        if kind=='DAA' and roles.count('방어')+roles.count('공격·방어')>1:issues.append(('문제','방어 종목이 여러 개예요','방어(또는 공격·방어)는 하나만 두세요'))
+        if kind=='KR_HALF' and roles.count('S&P500')>1:issues.append(('문제','S&P500 종목이 여러 개예요','S&P500은 하나만 두세요'))
         for r in sub.itertuples():
             t=str(r.ticker)
             if t.isdigit() and (len(t)!=6 or r.market!='KR'):issues.append(('문제',f'{r.name} 종목코드 형식이 달라요',f'국내 종목은 6자리 숫자 + 시장 KR이어야 해요(지금 {t}, {r.market})'))

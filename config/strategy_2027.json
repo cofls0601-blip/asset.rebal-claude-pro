@@ -20,7 +20,7 @@
           "name": "TIGER 미국나스닥100",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "후보",
           "target_pct": null
         },
         {
@@ -28,7 +28,7 @@
           "name": "TIGER 미국S&P500",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "후보",
           "target_pct": null
         },
         {
@@ -36,7 +36,7 @@
           "name": "KODEX MSCI선진국",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "후보",
           "target_pct": null
         },
         {
@@ -44,7 +44,7 @@
           "name": "TIGER 유로스탁스배당30",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "후보",
           "target_pct": null
         },
         {
@@ -52,7 +52,7 @@
           "name": "ACE KRX금현물",
           "market": "KR",
           "category": "금",
-          "role": "",
+          "role": "후보",
           "target_pct": null
         },
         {
@@ -60,7 +60,7 @@
           "name": "KODEX 미국10년국채선물",
           "market": "KR",
           "category": "선진국 채권",
-          "role": "",
+          "role": "후보",
           "target_pct": null
         },
         {
@@ -68,7 +68,7 @@
           "name": "KODEX 단기채권",
           "market": "KR",
           "category": "현금",
-          "role": "현금",
+          "role": "현금 대기",
           "target_pct": null
         },
         {
@@ -76,7 +76,7 @@
           "name": "현금",
           "market": "KR",
           "category": "현금",
-          "role": "현금",
+          "role": "현금 대기",
           "target_pct": null
         }
       ]
@@ -117,7 +117,7 @@
           "name": "TIGER 미국S&P500",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "공격",
           "target_pct": null
         },
         {
@@ -125,7 +125,7 @@
           "name": "TIGER 미국나스닥100",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "공격",
           "target_pct": null
         },
         {
@@ -133,7 +133,7 @@
           "name": "PLUS 선진국MSCI(합성 H)",
           "market": "KR",
           "category": "선진국 주식",
-          "role": "",
+          "role": "공격",
           "target_pct": null
         },
         {
@@ -141,7 +141,7 @@
           "name": "PLUS 신흥국MSCI(합성 H)",
           "market": "KR",
           "category": "신흥국 주식",
-          "role": "",
+          "role": "공격",
           "target_pct": null
         },
         {
@@ -149,7 +149,7 @@
           "name": "ACE KRX금현물",
           "market": "KR",
           "category": "금",
-          "role": "",
+          "role": "공격",
           "target_pct": null
         },
         {
@@ -157,7 +157,7 @@
           "name": "KODEX 미국10년국채선물",
           "market": "KR",
           "category": "선진국 채권",
-          "role": "",
+          "role": "공격·방어",
           "target_pct": null
         },
         {
@@ -165,7 +165,7 @@
           "name": "ACE 미국30년국채액티브",
           "market": "KR",
           "category": "선진국 채권",
-          "role": "",
+          "role": "공격",
           "target_pct": null
         },
         {
@@ -173,7 +173,7 @@
           "name": "KODEX 단기채권",
           "market": "KR",
           "category": "현금",
-          "role": "현금",
+          "role": "현금 대기",
           "target_pct": null
         },
         {
@@ -181,7 +181,7 @@
           "name": "현금",
           "market": "KR",
           "category": "현금",
-          "role": "현금",
+          "role": "현금 대기",
           "target_pct": null
         }
       ]
@@ -210,7 +210,7 @@
           "name": "KODEX 단기채권",
           "market": "KR",
           "category": "현금",
-          "role": "현금",
+          "role": "현금 대기",
           "target_pct": null
         },
         {
@@ -218,7 +218,7 @@
           "name": "현금",
           "market": "KR",
           "category": "현금",
-          "role": "현금",
+          "role": "현금 대기",
           "target_pct": null
         }
       ]
@@ -244,7 +244,7 @@
           "name": "SPDR S&P 500 ETF",
           "market": "US",
           "category": "선진국 주식",
-          "role": "",
+          "role": "S&P500",
           "target_pct": null
         },
         {
@@ -270,7 +270,7 @@
           "name": "Vanguard S&P 500 ETF",
           "market": "US",
           "category": "선진국 주식",
-          "role": "",
+          "role": "보유",
           "target_pct": 100
         },
         {
@@ -295,7 +295,7 @@
           "name": "금 현물 (국제 시세 추정)",
           "market": "US",
           "category": "금",
-          "role": "",
+          "role": "보유",
           "target_pct": 100
         }
       ]

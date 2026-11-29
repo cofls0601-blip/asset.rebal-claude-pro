@@ -318,3 +318,9 @@ html,body,[data-testid="stAppViewContainer"]{background:var(--bg)!important}
 .st-key-fix_card .ds-bar{margin-bottom:14px}
 .st-key-page [role="radiogroup"] label{display:flex!important;justify-content:center!important;text-align:center}.st-key-page [role="radiogroup"] label [data-testid="stMarkdownContainer"]{margin:0 auto}
 .ds-fix-head.two{grid-template-columns:5fr 4fr}
+.ds-order b small.ds-order-role{display:block;font-size:11px;font-weight:700;color:var(--text3);margin-bottom:1px}
+.st-key-fix_card .ds-roles{margin-top:10px!important}
+[class*="st-key-fixrow_bad"] [data-testid="stSelectbox"] [data-baseweb="select"]{outline:1.5px solid var(--up);outline-offset:-1px;border-radius:8px}
+.ds-order{grid-template-columns:28px minmax(0,1.3fr) minmax(0,1fr)}
+.ds-order-act{white-space:normal;font-size:14px}
+[class*="st-key-fixrow_bad"] [data-testid="stSelectbox"] div[role="group"]{border-color:var(--up)!important;border-width:1.5px!important}
