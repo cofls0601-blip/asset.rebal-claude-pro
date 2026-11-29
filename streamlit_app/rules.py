@@ -293,6 +293,47 @@ def strategy_params(strategies):
     return out
 
 
+HOLD_ROLE='보유';CASH_SUB_ROLE='현금 대용'
+
+
+def with_side_roles(check,code,sub,day,fetch,p):
+    """Run a rule with 「보유」 rows set aside and 「현금 대용」 rows counted as its cash (user decision 2026-11-29).
+    보유: never bought or sold; the rule's percentages apply to the rest of the account.
+    현금 대용: part of the cash share. When the cash share must shrink, the real cash goes first and the
+    substitutes are sold only for what is still missing; when it grows, the money stays as real cash."""
+    hold=sub[sub.role.eq(HOLD_ROLE)];subs=sub[sub.role.eq(CASH_SUB_ROLE)]
+    if hold.empty and subs.empty:return check(sub,day,fetch,p)
+    current=current_weights(sub)
+    pool=sub[~sub.index.isin(hold.index)]
+    share=float(pool.weight.sum())
+    if share<=0:return decision(code,'판정','모든 종목이 「보유」 → 할 일 없음',[],dict(current),current)
+    rest=pool[~pool.index.isin(subs.index)].copy()
+    cash=cash_of(rest,p)
+    i=rest.index[rest.ticker.eq(cash)][0]
+    rest.loc[i,'weight']=float(rest.loc[i,'weight'])+float(subs.weight.sum())
+    rest.loc[i,'value']=float(rest.loc[i,'value'])+float(subs.value.sum())
+    rest.loc[i,'target_pct']=float(rest.loc[i,'target_pct'])+float(subs.target_pct.sum())
+    rest['weight']=rest.weight*100/share
+    d=check(rest,day,fetch,p)
+    if d['targets'] is None:return d
+    targets={t:w*share/100 for t,w in d['targets'].items()}
+    for r in hold.itertuples():targets[r.ticker]=current[r.ticker]
+    want=targets.get(cash,0.);held=float(subs.weight.sum());sold=[]
+    if want>=held:
+        targets[cash]=want-held
+        for r in subs.itertuples():targets[r.ticker]=current[r.ticker]
+    else:
+        targets[cash]=0.;keep=want/held if held else 0.
+        for r in subs.itertuples():
+            targets[r.ticker]=current[r.ticker]*keep
+            if keep<1-1e-9:sold.append(r.name)
+    notes=[]
+    if not hold.empty:notes.append(f'보유 {", ".join(hold.name)}는 그대로')
+    if sold:notes.append(f'현금 대용 {", ".join(sold)} 일부 매도')
+    head=d['headline']+(' · '+' · '.join(notes) if notes else '')
+    return decision(code,d['status'],head,d['evidence'],targets,current,d['notes'])
+
+
 def evaluate(view,day,fetch,strategies=None):
     """Return one decision per strategy, judged strategies first in checklist order."""
     out=[];params=strategy_params(strategies)
@@ -303,12 +344,13 @@ def evaluate(view,day,fetch,strategies=None):
         if code not in ORDER or (code=='EM' and 'max_pct' not in p and p.get('mode')!='kr_half'):
             out.append(decision(code,'판정 없음','규칙 판정 대상이 아닙니다 · 보유'));continue
         try:
-            if code=='DAA':d=check_daa(sub,day,fetch,p)
-            elif code in ('KSP','EM') and p.get('mode')=='kr_half':d=check_kr_half(code,sub,day,fetch,p)
-            elif code=='EM':d=check_cap(code,sub,day,fetch,p)
-            elif code=='ISA' and p.get('mode')=='trend':d=check_trend(code,sub,day,fetch,p)
-            elif code in LADDERS:d=check_ladder(code,sub,day,fetch,p)
-            else:d=(check_gsm if code=='GSM' else check_laa)(sub,day,fetch,p)
+            if code=='DAA':rule=check_daa
+            elif code in ('KSP','EM') and p.get('mode')=='kr_half':rule=lambda s,d,f,q,c=code:check_kr_half(c,s,d,f,q)
+            elif code=='EM':rule=lambda s,d,f,q,c=code:check_cap(c,s,d,f,q)
+            elif code=='ISA' and p.get('mode')=='trend':rule=lambda s,d,f,q,c=code:check_trend(c,s,d,f,q)
+            elif code in LADDERS:rule=lambda s,d,f,q,c=code:check_ladder(c,s,d,f,q)
+            else:rule=check_gsm if code=='GSM' else check_laa
+            d=with_side_roles(rule,code,sub,day,fetch,p)
             out.append(d)
         except Exception as e:out.append(decision(code,'계산 불가',str(e)))
     return sorted(out,key=lambda d:ORDER.index(d['code']) if d['code'] in ORDER else len(ORDER))

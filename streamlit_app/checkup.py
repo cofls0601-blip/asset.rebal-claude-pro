@@ -13,11 +13,13 @@ ROLES=['','현금','필터','레버리지']  # 2026 role values (kept for old sh
 # Role dropdown per kind of rule (user decision 2026-11-29): the role says why the rule buys or sells a holding.
 ROLE_OPTIONS={'GSM':['후보','현금 대기'],'LAA':['고정','필터','현금'],'DAA':['공격','방어','공격·방어','현금 대기','정리'],
               'LADDER':['레버리지','현금 대기'],'KR_HALF':['국내 주식','S&P500','현금'],'HOLD':['보유','현금']}
+# Every judged rule also takes 보유 (left alone) and 현금 대용 (counted as its cash) (user decision 2026-11-29).
+for _k in ('GSM','LAA','DAA','LADDER','KR_HALF'):ROLE_OPTIONS[_k]+=['보유','현금 대용']
 ROLE_HELP={'후보':'평균선 위 후보 중 12개월 수익률 상위에 80%','현금 대기':'남는 몫이나 대피한 돈을 두는 곳',
            '고정':'분기 말에 고정 비중으로 복원','필터':'평균선 아래면 그 몫을 현금으로','현금':'다른 종목에서 빠진 몫을 받음',
            '공격':'시장이 좋으면 점수 상위 종목에 나눠 담음','방어':'위험 신호가 켜지면 옮겨 가는 곳','공격·방어':'공격 후보이면서 방어 자산',
            '레버리지':'하락·추세에 따라 사고파는 종목','국내 주식':'계좌의 절반, 시장 약세면 그 절반을 현금으로','S&P500':'계좌의 나머지 절반',
-           '보유':'사고팔지 않고 금액만 셈','정리':'전략 목록에서 빠져서 팔 종목'}
+           '보유':'규칙과 상관없이 들고 있음 · 사고팔지 않음','현금 대용':'현금 몫으로 셈 · 현금이 모자라면 팔고 새로 사지는 않음','정리':'전략 목록에서 빠져서 팔 종목'}
 # Strategies whose rule reads the sheet's target column (LAA restores its fixed weights at quarter end).
 # Everywhere else the column only holds what the app wrote when you confirmed a month (step 2), so nobody edits it.
 TARGET_CODES={'LAA'}
@@ -95,7 +97,7 @@ def check(holdings,strategies=None,view=None):
     accounts=holdings.groupby('account').strategy.unique()
     for code,sub in holdings.groupby('strategy',sort=False):
         p=params_of(strategies,code);issues=[]
-        total=float(sub.target_pct.sum())
+        total=float(sub.loc[~sub.role.eq('보유'),'target_pct'].sum())  # 보유 rows sit outside the rule
         # Each finding: (level, short title with the number, one plain sentence of what to do).
         if uses_target(code) and not math.isclose(total,100,abs_tol=.01):issues.append(('문제',f'고정 비중 합계가 {total:g}%예요','분기 말 복원에 쓰는 고정 비중이라 100%가 되어야 해요'))
         kind=role_kind(code,p);opts=ROLE_OPTIONS[kind]

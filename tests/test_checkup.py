@@ -90,3 +90,26 @@ class KspTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class SideRoleTests(unittest.TestCase):
+    """보유 is left alone; 현금 대용 counts as cash, real cash is used first, substitutes are never bought."""
+    def run_sso(self,rows):
+        from datetime import date
+        import numpy as np
+        from streamlit_app import rules
+        idx=pd.bdate_range(end='2026-11-30',periods=300)
+        def fetch(t,m,day):return pd.Series(np.linspace(100,200,300),index=idx)  # SPY at its high → base 70/30
+        v=pd.DataFrame([dict(strategy='SSO',ticker=t,name=t,role=r,weight=w,value=w*1e6,target_pct=0.,close=1.,fx=1.,sma10=None,return12=None) for t,r,w in rows])
+        return {d['code']:d for d in rules.evaluate(v,date(2026,11,30),fetch)}['SSO']
+
+    def test_hold_is_untouched_and_substitute_sold_after_cash(self):
+        d=self.run_sso([('SSO','레버리지',30.),('VOO','보유',40.),('CASH','현금 대기',10.),('SHV','현금 대용',20.)])
+        t=d['targets']
+        self.assertAlmostEqual(t['VOO'],40.);self.assertAlmostEqual(t['SSO'],42.)  # 70% of the 60% outside VOO
+        self.assertAlmostEqual(t['CASH'],0.);self.assertAlmostEqual(t['SHV'],18.)  # cash share 18: real cash goes first
+        self.assertIn('VOO는 그대로',d['headline']);self.assertIn('SHV 일부 매도',d['headline'])
+
+    def test_growing_cash_stays_as_real_cash(self):
+        t=self.run_sso([('SSO','레버리지',80.),('CASH','현금 대기',0.),('SHV','현금 대용',20.)])['targets']
+        self.assertAlmostEqual(t['SSO'],70.);self.assertAlmostEqual(t['SHV'],20.);self.assertAlmostEqual(t['CASH'],10.)
