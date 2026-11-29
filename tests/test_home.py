@@ -30,6 +30,15 @@ class HomeTests(unittest.TestCase):
         self.assertIn('41주 · 5,371만원',html);self.assertIn('63.9%',html)
         self.assertIn('문제 1',home.account_status('LAA',True,{'issues':[('문제','x')]}))
 
+    def test_donut_target_is_this_months_judgment(self):
+        v=self.view()[lambda d:d.strategy.eq('GSM')]
+        judged=home.account_detail(v,{'status':'판정','targets':{'133690':0.,'CASH':100.}})
+        self.assertIn('이번 달 목표',judged);self.assertIn('0%',judged)
+        sheet=home.account_detail(v)  # not judged: the sheet target
+        self.assertNotIn('이번 달 목표',sheet);self.assertIn('40%',sheet)
+        failed=home.account_detail(v,{'status':'계산 불가','targets':None})
+        self.assertIn('판정 못 함',failed)
+
     def test_monthly_takes_last_record_and_revision_of_each_month(self):
         s=pd.DataFrame([dict(date='2026-10-30',strategy='GSM',account='비과세',category='선진국 주식',value=100,revision=1),
                         dict(date='2026-10-31',strategy='GSM',account='비과세',category='선진국 주식',value=110,revision=1),

@@ -18,21 +18,29 @@ def account_status(code,judged,check):
     return '보유만'
 
 
-def account_detail(sub):
-    """Target vs current asset-class donuts, then one bar per holding (current vs target)."""
+def account_detail(sub,decision=None):
+    """Target vs current asset-class donuts, then one bar per holding (current vs target).
+    For a judged account the target is this month's judgment (decision['targets']); otherwise the sheet's target."""
+    judged=bool(decision and decision.get('targets'))
+    goal={r.ticker:(decision['targets'].get(r.ticker,0.) if judged else float(r.target_pct)) for r in sub.itertuples()}
+    sub=sub.assign(goal=sub.ticker.map(goal))
     cats=[c for c in ui.ASSET_ORDER if c in set(sub.category)]+[c for c in dict.fromkeys(sub.category) if c not in ui.ASSET_ORDER]
-    target=sub.groupby('category').target_pct.sum();current=sub.groupby('category').weight.sum()
-    donuts=(f'<div class="ds-donuts">{ui.donut([(c,target.get(c,0),ui.asset_color(c)) for c in cats],"목표")}'
+    target=sub.groupby('category').goal.sum();current=sub.groupby('category').weight.sum()
+    label='이번 달 목표' if judged else '목표'
+    donuts=(f'<div class="ds-donuts">{ui.donut([(c,target.get(c,0),ui.asset_color(c)) for c in cats],label)}'
             f'{ui.donut([(c,current.get(c,0),ui.asset_color(c)) for c in cats],"현재")}</div>')
+    if judged:note='<p class="ds-cap" style="text-align:center">이번 달 목표 = 지금 시장으로 판정한 비중</p>'
+    elif decision and decision.get('status')=='계산 불가':note='<p class="ds-cap" style="text-align:center">이번 달 판정 못 함 · 시트 목표로 보여요</p>'
+    else:note=''
     rows=''
     for r in sub.itertuples():
         shares='' if r.ticker=='CASH' else f'{r.shares:,.4f}'.rstrip('0').rstrip('.')+('g · ' if r.ticker==GOLD_TICKER else '주 · ')
-        rows+=ui.bar_row(r.name,shares+ui.won(r.value),r.weight,r.target_pct,ui.asset_color(r.category))
-    head='<div class="ds-bar-head ds-label" style="margin-top:10px"><span>종목 · 평가액</span><span>현재 / 목표</span></div>'
-    return donuts+ui.legend([(c,ui.asset_color(c)) for c in cats])+head+rows
+        rows+=ui.bar_row(r.name,shares+ui.won(r.value),r.weight,r.goal,ui.asset_color(r.category))
+    head=f'<div class="ds-bar-head ds-label" style="margin-top:10px"><span>종목 · 평가액</span><span>현재 / {label}</span></div>'
+    return donuts+note+ui.legend([(c,ui.asset_color(c)) for c in cats])+head+rows
 
 
-def account_list(view,judged,checks):
+def account_list(view,judged,checks,decisions=None):
     """One collapsible row per strategy: dot, account name, code chip + status, value and day change (amount + %)."""
     rows=''
     for code,sub in view.groupby('strategy',sort=False):
@@ -44,7 +52,7 @@ def account_list(view,judged,checks):
         rows+=(f'<details><summary><span class="ds-dot" style="background:{ui.strategy_color(code)}"></span>'
                f'<span class="ds-acct-name"><b>{escape(name)}</b><small>{ui.chip(code)} {account_status(code,judged.get(code),checks.get(code))}</small></span>'
                f'<span class="ds-acct-val"><b>{ui.won(value,unit=False)}</b>{ui.change(value,prev)}</span></summary>'
-               f'<div class="ds-acct-body">{account_detail(sub)}</div></details>')
+               f'<div class="ds-acct-body">{account_detail(sub,(decisions or {}).get(code))}</div></details>')
     return f'<div class="ds-acct">{rows}</div>'
 
 
