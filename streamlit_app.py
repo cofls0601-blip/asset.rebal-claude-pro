@@ -17,7 +17,7 @@ from streamlit_app.ledger import TABLES, empty_workspace, backup_bytes, restore_
 from streamlit_app.sheets_sync import load_workspace, save_workspace
 from streamlit_app.template import apply_template, load_template, mapping_table
 
-APP_VERSION='2.2.0 · 2026-11-29'
+APP_VERSION='2.3.0 · 2026-11-29'
 st.set_page_config(page_title='Rebalance · 자산배분',page_icon='◈',layout='wide')
 st.markdown('<style>'+Path(__file__).with_name('streamlit_app').joinpath('theme.css').read_text()+'</style>',unsafe_allow_html=True)
 
@@ -466,31 +466,31 @@ elif page=='내 자산':
                 st.markdown(f'<div class="ds-issue"><b>{escape(str(r["account"]))} · {escape(r["issues"][0][1])}</b>{lines}</div>',unsafe_allow_html=True)
                 st.button('고치기 ›' if kind=='bad' else '확인 ›',on_click=open_fix,args=(r['code'],),key='fix_open_'+r['code'])
         ok=len(results)-len(flagged)
-        if ok:st.markdown(f'<p class="ds-cap">나머지 {ok}개 계좌 · 문제 없음</p>',unsafe_allow_html=True)
+        if ok:st.markdown(f'<p class="ds-cap">{"나머지 "+str(ok)+"개 계좌" if flagged else str(ok)+"개 계좌 모두"} · 문제 없음</p>',unsafe_allow_html=True)
     # 고치기: one row per holding (name · role · target %), live total, then strategy-code chips.
     code=st.session_state.get('fix_code')
     if code in set(h.strategy):
         r=next(x for x in results if x['code']==code);sub=h[h.strategy.eq(code)]
-        odd_roles={i for i in sub.role if i not in checkup.ROLES}
+        odd_roles={i for i in sub.role if i not in checkup.ROLES};fixed=checkup.uses_target(code)
         with st.container(key='fix_card'):
             st.markdown(f'<div class="ds-link"><span><b class="ds-h2">{escape(str(r["account"]))}</b> {ui.chip(code)}</span>{ui.tag(r["status"]+(" "+str(len(r["issues"])) if r["issues"] else ""),{"문제":"bad","확인":"warn"}.get(r["status"],"same"))}</div>',unsafe_allow_html=True)
             banner=st.empty()
-            st.markdown('<div class="ds-fix-head"><span>종목</span><span>역할</span><span>목표%</span></div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="ds-fix-head{"" if fixed else " two"}"><span>종목</span><span>역할</span>{"<span>고정%</span>" if fixed else ""}</div>',unsafe_allow_html=True)
             labels={'':'일반','현금':'현금','필터':'필터','레버리지':'레버리지'}
             roles={};targets={}
             for x in sub.itertuples():
                 bad=' bad' if x.role in odd_roles else ''
                 with st.container(key=f'fixrow{"_bad" if bad else ""}_{code}_{x.ticker}'):
-                    a,b,c=st.columns([5,3,2],vertical_alignment='center')
+                    cols=st.columns([5,3,2] if fixed else [5,4],vertical_alignment='center');a,b=cols[:2];c=cols[-1]
                     a.markdown(f'<b class="ds-fix-name">{escape(x.name)}</b>',unsafe_allow_html=True)
                     # Plain labels (AppTest cannot pick options through format_func); '일반' stores an empty role.
                     options=list(labels.values())+sorted(odd_roles);shown=labels.get(x.role,x.role)
                     pick=b.selectbox('역할',options,index=options.index(shown) if shown in options else 0,key=f'role_{code}_{x.ticker}',label_visibility='collapsed')
                     roles[x.Index]='' if pick=='일반' else pick
-                    targets[x.Index]=c.number_input('목표%',min_value=0.,max_value=100.,value=float(x.target_pct),step=1.,format='%g',key=f'tgt_{code}_{x.ticker}',label_visibility='collapsed')
-            total=sum(targets.values())
-            if abs(total-100)>.01:banner.markdown(f'<div class="ds-alert bad">목표 합계 {total:g}% → {abs(100-total):g}% {"모자라요" if total<100 else "넘쳐요"}</div>',unsafe_allow_html=True)
-            st.markdown(f'<div class="ds-link" style="margin-top:6px"><span class="ds-label">합계</span><b class="ds-w {"same" if abs(total-100)<=.01 else "over"}">{total:g}% / 100%</b></div>'
+                    if fixed:targets[x.Index]=c.number_input('목표%',min_value=0.,max_value=100.,value=float(x.target_pct),step=1.,format='%g',key=f'tgt_{code}_{x.ticker}',label_visibility='collapsed')
+            total=sum(targets.values()) if fixed else 100.
+            if fixed and abs(total-100)>.01:banner.markdown(f'<div class="ds-alert bad">목표 합계 {total:g}% → {abs(100-total):g}% {"모자라요" if total<100 else "넘쳐요"}</div>',unsafe_allow_html=True)
+            if fixed:st.markdown(f'<div class="ds-link" style="margin-top:6px"><span class="ds-label">고정 비중 합계</span><b class="ds-w {"same" if abs(total-100)<=.01 else "over"}">{total:g}% / 100%</b></div>'
                         f'<div class="ds-bar"><span style="width:{min(total,100):.1f}%;background:{"#12A16B" if abs(total-100)<=.01 else "#E42939"}"></span><i style="left:100%"></i></div>',unsafe_allow_html=True)
             with st.container(key='nav_fix'):
                 a,b=st.columns([1,2])
@@ -498,7 +498,9 @@ elif page=='내 자산':
                 if b.button('고쳐서 저장',type='primary',key='fix_save',use_container_width=True):
                     try:
                         updated=h.copy()
-                        for idx in sub.index:updated.loc[idx,'role']=roles[idx];updated.loc[idx,'target_pct']=targets[idx]
+                        for idx in sub.index:
+                            updated.loc[idx,'role']=roles[idx]
+                            if fixed:updated.loc[idx,'target_pct']=targets[idx]
                         st.session_state.demo=False;st.session_state.fix_code=None
                         apply({'holdings':m.validate_holdings(updated)},f'{r["account"]} 계좌를 고쳤어요.')
                     except DataError as e:st.error(str(e))
@@ -554,12 +556,13 @@ elif page=='내 자산':
             sv=view[view.account.eq(acct)] if view is not None else None
             exp=home.expected_weights(sv,new_shares) if sv is not None and len(sv)==len(sub) else None
             now=dict(zip(sv.ticker,sv.weight)) if sv is not None else {}
+            fixed_acct=checkup.uses_target(code)
             dirty=[t for t in new_shares if abs(new_shares[t]-float(sub.set_index("ticker").shares[t]))>1e-9]
             for slot,r,cash,gold in slots:
                 changed=r.ticker in dirty
-                sub_line=('현금' if cash else f'{escape(r.ticker)} · {escape(r.category)}'+(' · g' if gold else ''))+f' · 목표 {r.target_pct:g}%'
+                sub_line=('현금' if cash else f'{escape(r.ticker)} · {escape(r.category)}'+(' · g' if gold else ''))+(f' · 고정 {r.target_pct:g}%' if fixed_acct else '')
                 if exp:
-                    weight=ui.weight_text(exp[0][r.ticker],r.target_pct).replace(f' / {r.target_pct:g}%','')
+                    weight=ui.weight_text(exp[0][r.ticker],r.target_pct if fixed_acct else None).replace(f' / {r.target_pct:g}%','')
                     # Once any quantity changes, every row's share is an estimate (the account total moves).
                     est=f'<small class="ds-q-est">{"예상" if dirty else "지금"} {weight}'+(f' <span class="ds-label">(지금 {now.get(r.ticker,0):.1f}%)</span>' if dirty else '')+'</small>'
                 else:est='<small class="ds-q-est ds-label">가격을 불러오면 비중이 나와요</small>'
@@ -650,13 +653,13 @@ elif page=='내 자산':
                 shown=sub[list(labels)].rename(columns=labels)
                 with st.form('edit_assets'+code+str(st.session_state.revision)):
                     edited=st.data_editor(shown,hide_index=True,use_container_width=True,disabled=['티커','시장'],column_config={'자산 분류':st.column_config.SelectboxColumn(options=list(dict.fromkeys(m.CATEGORIES+sub.category.tolist()))),'보유수량':st.column_config.NumberColumn(min_value=0.,format='localized'),'목표비중 (%)':st.column_config.NumberColumn(min_value=0.,max_value=100.,format='%.2f')})
-                    st.caption(f'현재 저장된 목표비중 합계 {sub.target_pct.sum():.2f}% · 합계 100%가 아니어도 작성 중인 계획을 저장할 수 있습니다.')
+                    st.caption('목표비중은 리밸런싱 2단계에서 확정하면 앱이 써 넣어요. 손으로 정하는 건 LAA 고정 비중(분기 말 복원 기준)뿐이에요.')
                     if st.form_submit_button('보유수량·목표비중 적용'):
                         try:
                             updated=h.copy();updated.loc[sub.index,['name','category','role','shares','target_pct']]=edited[['종목명','자산 분류','역할','보유수량','목표비중 (%)']].to_numpy()
                             st.session_state.demo=False;apply({'holdings':m.validate_holdings(updated)},'수량과 목표비중을 적용했습니다.')
                         except DataError as e:st.error(str(e))
-                if abs(sub.target_pct.sum()-100)>.01:st.warning('목표비중 합계가 100%가 아닙니다. 리밸런싱 전에 조정하세요.')
+                if checkup.uses_target(code) and abs(sub.target_pct.sum()-100)>.01:st.warning('LAA 고정 비중 합계가 100%가 아닙니다. 분기 말 복원 전에 조정하세요.')
                 if m.GOLD_TICKER not in set(sub.ticker) and st.button('금 현물(g) 항목 추가',key='add_gold'+code,help='국제 금시세(달러/온스) × 원/달러 ÷ 31.1035로 1g 가격을 추정합니다. 추가한 뒤 보유수량에 g 수를 입력하세요.'):
                     try:apply({'holdings':m.add_asset(h,code,m.GOLD_ASSET)},'금 현물 항목을 추가했습니다. 보유수량에 g 수를 입력하세요.')
                     except DataError as e:st.error(str(e))

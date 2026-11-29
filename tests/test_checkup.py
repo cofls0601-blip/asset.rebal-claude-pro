@@ -14,11 +14,13 @@ class CheckupTests(unittest.TestCase):
         h=holdings([('SSO','일반계좌 2','SSO','SSO','US','선진국 주식','-10% 트리거',30,1),('SSO','일반계좌 2','QQQ','QQQ','US','선진국 주식','',100,1),
                     ('SSO','일반계좌 2','CASH','현금','KR','현금','현금',0,0),('GOLD','금 현물','GC=F','금','US','금','',100,1)])
         out={r['code']:r for r in check(h)}
-        self.assertEqual(out['SSO']['status'],'문제')
+        self.assertEqual(out['SSO']['status'],'확인')  # SSO's target column is written by the app, so its sum is not checked
         texts=' '.join(' '.join(i[1:]) for i in out['SSO']['issues'])
-        self.assertIn('130%',texts);self.assertIn('「-10% 트리거」',texts)
+        self.assertNotIn('130%',texts);self.assertIn('「-10% 트리거」',texts)
+        laa=holdings([('LAA','과세','379780','S&P500','KR','선진국 주식','',60,1),('LAA','과세','CASH','현금','KR','현금','현금',30,0)])
+        self.assertIn('고정 비중 합계가 90%',check(laa)[0]['issues'][0][1])  # LAA restores these at quarter end
         self.assertIn('GOLD_G',' '.join(' '.join(i[1:]) for i in out['GOLD']['issues']))
-        self.assertEqual([r['code'] for r in check(h)][-1],'GOLD')  # both are 문제; order is stable
+        self.assertEqual([r['code'] for r in check(h)],['GOLD','SSO'])  # 문제 before 확인
 
     def test_digit_ticker_marked_us(self):
         h=holdings([('HANA','일반계좌 1','5930','삼성전자','US','신흥국 주식','',100,1)])
@@ -34,7 +36,7 @@ class CheckupTests(unittest.TestCase):
     def test_price_missing_and_large_gap_use_the_view(self):
         h=holdings([('GSM','연금','133690','나스닥100','KR','선진국 주식','',80,1),('GSM','연금','CASH','현금','KR','현금','현금',20,0)])
         v=h.assign(value=[100.,0.],weight=[100.,0.])
-        self.assertIn('목표와 실제 차이가 20%p 넘어요',check(h,view=v)[0]['issues'][0][1])
+        self.assertEqual(check(h,view=v)[0]['issues'],[])  # a gap to the sheet target is no longer a finding; the monthly judgment covers it
         v2=h.assign(value=[float('nan'),0.],weight=[float('nan'),float('nan')])
         self.assertIn('가격을 못 불러온',check(h,view=v2)[0]['issues'][0][1])
 

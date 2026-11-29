@@ -128,14 +128,14 @@ class UITests(unittest.TestCase):
 
  def test_account_checkup_flags_and_fixes_target_sum(self):
   at=self.start()
-  h=pd.DataFrame([dict(strategy='SSO',account='일반계좌 2',ticker='SSO',name='ProShares Ultra S&P500',market='US',category='선진국 주식',role='-10% 트리거',target_pct=100.,shares=1.),
-                  dict(strategy='SSO',account='일반계좌 2',ticker='CASH',name='현금',market='KR',category='현금',role='현금',target_pct=30.,shares=0.)])
+  h=pd.DataFrame([dict(strategy='LAA',account='과세 연금저축',ticker='368590',name='RISE 미국나스닥100',market='KR',category='선진국 주식',role='-10% 트리거',target_pct=100.,shares=1.),
+                  dict(strategy='LAA',account='과세 연금저축',ticker='CASH',name='현금',market='KR',category='현금',role='현금',target_pct=30.,shares=0.)])
   at.session_state['holdings']=m.validate_holdings(h);at.run();self.assertFalse(at.exception)
   shown=' '.join(x.value for x in at.markdown);self.assertIn('130%',shown);self.assertIn('「-10% 트리거」',shown)
   self.click(at,'고치기 ›');self.assertIn('목표 합계 130% → 30% 넘쳐요',' '.join(x.value for x in at.markdown))
-  at.selectbox(key='role_SSO_SSO').set_value('레버리지');at.number_input(key='tgt_SSO_SSO').set_value(70.).run()
+  at.selectbox(key='role_LAA_368590').set_value('필터');at.number_input(key='tgt_LAA_368590').set_value(70.).run()
   next(b for b in at.button if b.label=='고쳐서 저장').click().run();self.assertFalse(at.exception)
-  self.assertEqual(at.session_state['holdings'].target_pct.tolist(),[70.,30.]);self.assertEqual(at.session_state['holdings'].role.iloc[0],'레버리지')
+  self.assertEqual(at.session_state['holdings'].target_pct.tolist(),[70.,30.]);self.assertEqual(at.session_state['holdings'].role.iloc[0],'필터')
   self.assertNotIn('130%',' '.join(x.value for x in at.markdown))
 
  def test_checkup_survives_two_part_items(self):
@@ -147,7 +147,7 @@ class UITests(unittest.TestCase):
    h=pd.DataFrame([dict(strategy='SSO',account='일반계좌 2',ticker='CASH',name='현금',market='KR',category='현금',role='현금',target_pct=30.,shares=0.),
                    dict(strategy='SSO',account='일반계좌 2',ticker='SSO',name='SSO',market='US',category='선진국 주식',role='x',target_pct=10.,shares=0.)])
    at.session_state['holdings']=m.validate_holdings(h);at.run();self.assertFalse(at.exception)
-   self.assertIn('목표 합계가 40%예요',' '.join(x.value for x in at.markdown))
+   self.assertIn('역할 칸에 판정에 안 쓰는 값이 있어요',' '.join(x.value for x in at.markdown))  # title only, no crash
 
  def test_checkup_renames_codes_but_keeps_account_names(self):
   at=self.start()

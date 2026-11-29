@@ -21,22 +21,23 @@ def account_status(code,judged,check):
 def account_detail(sub,decision=None):
     """Target vs current asset-class donuts, then one bar per holding (current vs target).
     For a judged account the target is this month's judgment (decision['targets']); otherwise the sheet's target."""
-    judged=bool(decision and decision.get('targets'))
-    goal={r.ticker:(decision['targets'].get(r.ticker,0.) if judged else float(r.target_pct)) for r in sub.itertuples()}
+    judged=bool(decision and decision.get('targets'));failed=bool(decision) and not judged
+    # Not judged (gold, cash, hold-only): no target to compare, only the current mix.
+    goal={r.ticker:(decision['targets'].get(r.ticker,0.) if judged else float(r.target_pct) if failed else None) for r in sub.itertuples()}
     sub=sub.assign(goal=sub.ticker.map(goal))
     cats=[c for c in ui.ASSET_ORDER if c in set(sub.category)]+[c for c in dict.fromkeys(sub.category) if c not in ui.ASSET_ORDER]
     target=sub.groupby('category').goal.sum();current=sub.groupby('category').weight.sum()
-    label='이번 달 목표' if judged else '목표'
-    donuts=(f'<div class="ds-donuts">{ui.donut([(c,target.get(c,0),ui.asset_color(c)) for c in cats],label)}'
-            f'{ui.donut([(c,current.get(c,0),ui.asset_color(c)) for c in cats],"현재")}</div>')
+    label='이번 달 목표' if judged else '지난 확정'
+    first=ui.donut([(c,target.get(c,0),ui.asset_color(c)) for c in cats],label) if decision else ''
+    donuts=f'<div class="ds-donuts">{first}{ui.donut([(c,current.get(c,0),ui.asset_color(c)) for c in cats],"현재")}</div>'
     if judged:note='<p class="ds-cap" style="text-align:center">이번 달 목표 = 지금 시장으로 판정한 비중</p>'
-    elif decision and decision.get('status')=='계산 불가':note='<p class="ds-cap" style="text-align:center">이번 달 판정 못 함 · 시트 목표로 보여요</p>'
+    elif failed:note='<p class="ds-cap" style="text-align:center">이번 달 판정 못 함 · 지난번 확정한 비중으로 보여요</p>'
     else:note=''
     rows=''
     for r in sub.itertuples():
         shares='' if r.ticker=='CASH' else f'{r.shares:,.4f}'.rstrip('0').rstrip('.')+('g · ' if r.ticker==GOLD_TICKER else '주 · ')
         rows+=ui.bar_row(r.name,shares+ui.won(r.value),r.weight,r.goal,ui.asset_color(r.category))
-    head=f'<div class="ds-bar-head ds-label" style="margin-top:10px"><span>종목 · 평가액</span><span>현재 / {label}</span></div>'
+    head=f'<div class="ds-bar-head ds-label" style="margin-top:10px"><span>종목 · 평가액</span><span>{"현재 / "+label if decision else "현재 비중"}</span></div>'
     return donuts+note+ui.legend([(c,ui.asset_color(c)) for c in cats])+head+rows
 
 

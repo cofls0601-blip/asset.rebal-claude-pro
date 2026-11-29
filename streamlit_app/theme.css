@@ -317,3 +317,4 @@ html,body,[data-testid="stAppViewContainer"]{background:var(--bg)!important}
 [class*="st-key-issue_"] [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
 .st-key-fix_card .ds-bar{margin-bottom:14px}
 .st-key-page [role="radiogroup"] label{display:flex!important;justify-content:center!important;text-align:center}.st-key-page [role="radiogroup"] label [data-testid="stMarkdownContainer"]{margin:0 auto}
+.ds-fix-head.two{grid-template-columns:5fr 4fr}

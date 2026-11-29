@@ -10,6 +10,12 @@ from streamlit_app import rules
 from streamlit_app.manual import GOLD_TICKER
 
 ROLES=['','현금','필터','레버리지']  # the only role values the rules read
+# Strategies whose rule reads the sheet's target column (LAA restores its fixed weights at quarter end).
+# Everywhere else the column only holds what the app wrote when you confirmed a month (step 2), so nobody edits it.
+TARGET_CODES={'LAA'}
+
+
+def uses_target(code):return str(code) in TARGET_CODES
 
 
 def params_of(strategies,code):
@@ -43,7 +49,7 @@ def judged(code,params):
     return code in rules.ORDER and not (code=='EM' and 'max_pct' not in p and p.get('mode')!='kr_half')
 
 
-def check(holdings,strategies=None,view=None,gap_pct=5.):
+def check(holdings,strategies=None,view=None):
     """One row per strategy: code, account, rule sentence, status, and the list of findings."""
     out=[]
     accounts=holdings.groupby('account').strategy.unique()
@@ -51,7 +57,7 @@ def check(holdings,strategies=None,view=None,gap_pct=5.):
         p=params_of(strategies,code);issues=[]
         total=float(sub.target_pct.sum())
         # Each finding: (level, short title with the number, one plain sentence of what to do).
-        if not math.isclose(total,100,abs_tol=.01):issues.append(('문제',f'목표 합계가 {total:g}%예요','100%가 되어야 판정과 주문 수량이 맞아요'))
+        if uses_target(code) and not math.isclose(total,100,abs_tol=.01):issues.append(('문제',f'고정 비중 합계가 {total:g}%예요','분기 말 복원에 쓰는 고정 비중이라 100%가 되어야 해요'))
         odd=sorted({r for r in sub.role if r not in ROLES})
         if odd:issues.append(('확인','역할 칸에 판정에 안 쓰는 값이 있어요',', '.join(f'「{r}」' for r in odd)+' → 비우거나 현금·필터·레버리지 중에서 고르세요'))
         for r in sub.itertuples():
@@ -65,11 +71,6 @@ def check(holdings,strategies=None,view=None,gap_pct=5.):
             v=view[view.strategy.eq(code)]
             missing=v.loc[v.value.isna(),'name'].tolist()
             if missing:issues.append(('문제','가격을 못 불러온 종목이 있어요',', '.join(missing)+' · 평가액과 판정에서 빠져요'))
-            elif not v.empty and math.isclose(total,100,abs_tol=.01):
-                gaps=(v.weight-v.target_pct).abs()
-                if gaps.max()>gap_pct:
-                    worst=v.loc[gaps.idxmax()]
-                    issues.append(('확인',f'목표와 실제 차이가 {gaps.max():.0f}%p 넘어요',f'{worst["name"]} 목표 {worst.target_pct:g}% · 실제 {worst.weight:.1f}%'))
         status='문제' if any(i[0]=='문제' for i in issues) else '확인' if issues else '정상'
         out.append(dict(code=code,account=sub.account.iloc[0],rule=describe(code,p),judged=judged(code,p),status=status,issues=issues))
     order={'문제':0,'확인':1,'정상':2}

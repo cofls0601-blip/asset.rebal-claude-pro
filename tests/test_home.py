@@ -34,10 +34,10 @@ class HomeTests(unittest.TestCase):
         v=self.view()[lambda d:d.strategy.eq('GSM')]
         judged=home.account_detail(v,{'status':'판정','targets':{'133690':0.,'CASH':100.}})
         self.assertIn('이번 달 목표',judged);self.assertIn('0%',judged)
-        sheet=home.account_detail(v)  # not judged: the sheet target
-        self.assertNotIn('이번 달 목표',sheet);self.assertIn('40%',sheet)
+        plain=home.account_detail(v)  # not judged: only the current mix, no target
+        self.assertNotIn('이번 달 목표',plain);self.assertNotIn('/ 40%',plain);self.assertIn('현재 비중',plain)
         failed=home.account_detail(v,{'status':'계산 불가','targets':None})
-        self.assertIn('판정 못 함',failed)
+        self.assertIn('판정 못 함',failed);self.assertIn('/ 40%',failed)  # last confirmed weights
 
     def test_monthly_takes_last_record_and_revision_of_each_month(self):
         s=pd.DataFrame([dict(date='2026-10-30',strategy='GSM',account='비과세',category='선진국 주식',value=100,revision=1),
