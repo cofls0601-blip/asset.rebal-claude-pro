@@ -57,3 +57,28 @@ class PortfolioTests(unittest.TestCase):
   grouped=m.category_distribution(r);self.assertAlmostEqual(grouped.value.sum(),r.value.sum())
   self.assertEqual(set(grouped.category),{'선진국 주식','현금'})
 if __name__=='__main__':unittest.main()
+
+
+class NaverFallbackTests(unittest.TestCase):
+    def reply(self,text):
+        from unittest.mock import Mock
+        return Mock(text=text,raise_for_status=lambda:None)
+
+    def test_parses_naver_daily_reply(self):
+        from datetime import date
+        text=" [['날짜', '시가', '고가', '저가', '종가', '거래량', '외국인소진율'],\n[\"20261126\", 17400, 17500, 17300, 17450, 1000, 0.0],\n[\"20261127\", 17450, 17600, 17400, 17520, 900, 0.0]\n]\n"
+        s=m.naver_prices('245350',date(2026,11,28),get=lambda url,**k:self.reply(text))
+        self.assertEqual(list(s),[17450.,17520.]);self.assertEqual(str(s.index[-1].date()),'2026-11-27')
+
+    def test_korean_ticker_uses_naver_when_yahoo_is_stale(self):
+        from datetime import date
+        from unittest.mock import patch
+        import pandas as pd
+        old=pd.DataFrame({'Close':[17430.]},index=pd.to_datetime(['2026-11-25']))
+        fresh=pd.Series([17520.],index=pd.to_datetime(['2026-11-27']))
+        with patch('yfinance.download',return_value=old),patch.object(m,'naver_prices',return_value=fresh) as nav:
+            s=m.fetch_prices('245350','KR',date(2026,11,30))
+        nav.assert_called_once();self.assertEqual(float(s.iloc[-1]),17520.)
+        with patch('yfinance.download',return_value=old),patch.object(m,'naver_prices') as nav:
+            m.fetch_prices('SPY','US',date(2026,11,30))
+        nav.assert_not_called()  # US tickers stay on Yahoo

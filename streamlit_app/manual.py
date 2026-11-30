@@ -111,12 +111,42 @@ def adjust(h,code,ticker,quantity,side):
     return validate_holdings(out),before,after
 
 
+def naver_prices(code,day,get=None):
+    """Daily closes of a Korean stock/ETF from Naver Finance (no key). Fallback when Yahoo has a gap
+    (2026-11-30: Yahoo stopped returning 245350 TIGER 유로스탁스배당30). The reply is a JS-style list:
+    [['날짜', '시가', '고가', '저가', '종가', ...], ["20261127", 17400, 17500, 17300, 17450, ...], ...]"""
+    import ast
+    import requests
+    start=(day-timedelta(days=1600)).strftime('%Y%m%d');end=(day+timedelta(days=1)).strftime('%Y%m%d')
+    url=f'https://api.finance.naver.com/siseJson.naver?symbol={code}&requestType=1&startTime={start}&endTime={end}&timeframe=day'
+    r=(get or requests.get)(url,timeout=10,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+    rows=ast.literal_eval(r.text.strip().replace('\n',''))
+    if len(rows)<2:return pd.Series(dtype=float)
+    head=[str(x) for x in rows[0]];i=head.index('종가')
+    data=[x for x in rows[1:] if len(x)>i and x[i] not in (None,'')]
+    return pd.Series([float(x[i]) for x in data],index=pd.to_datetime([str(x[0]) for x in data],format='%Y%m%d'),dtype=float)
+
+
 def fetch_prices(ticker,market,day,adjusted=False):
-    """Daily closes. adjusted=True returns dividend-adjusted closes (DAA momentum, like the backtest)."""
+    """Daily closes. adjusted=True returns dividend-adjusted closes (DAA momentum, like the backtest).
+    Korean tickers fall back to Naver when Yahoo returns nothing or a series that stops 3+ days early."""
     import yfinance as yf
-    d=yf.download(symbol(ticker,market),start=day-timedelta(days=1600),end=day+timedelta(days=1),auto_adjust=False,progress=False,threads=False)
-    if d.empty:return pd.Series(dtype=float)
-    s=d['Adj Close' if adjusted and 'Adj Close' in d else 'Close'];return s.iloc[:,0] if isinstance(s,pd.DataFrame) else s
+    s=pd.Series(dtype=float)
+    try:
+        d=yf.download(symbol(ticker,market),start=day-timedelta(days=1600),end=day+timedelta(days=1),auto_adjust=False,progress=False,threads=False)
+        if not d.empty:
+            s=d['Adj Close' if adjusted and 'Adj Close' in d else 'Close'];s=s.iloc[:,0] if isinstance(s,pd.DataFrame) else s
+            s=pd.to_numeric(s,errors='coerce').dropna()
+    except Exception:s=pd.Series(dtype=float)
+    code=str(ticker).upper().removesuffix('.KS').removesuffix('.KQ')
+    if adjusted or market_of(ticker,market)!='KR' or not code.isdigit():return s
+    last=pd.to_datetime(s.index[-1]).tz_localize(None) if len(s) else None
+    if last is None or (pd.Timestamp(day)-last.normalize()).days>3:
+        try:
+            n=naver_prices(code.zfill(6),day)
+            if len(n) and (last is None or n.index[-1]>last):return n
+        except Exception:pass
+    return s
 
 
 # Common portfolio ETFs remain discoverable when the remote search service is unavailable.
