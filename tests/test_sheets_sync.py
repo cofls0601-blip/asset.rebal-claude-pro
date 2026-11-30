@@ -104,6 +104,20 @@ class PlainTextSheetTests(unittest.TestCase):
         self.assertTrue(bool(restored['strategies'].active.iloc[0]))
 
 
+class LongDecimalTests(unittest.TestCase):
+    def test_long_decimal_weights_do_not_fail_the_read_back_check(self):
+        """2026-11-30: a month-end close wrote the sheet, but the app's own check compared unrounded weights
+        (5.123456789012) with the encoded ones (5.123456789) and reported a failure; the stale version then
+        made the next save a 'conflict'."""
+        w=make_workspace()
+        w['snapshots']=pd.DataFrame([dict(date='2026-11-28',strategy='SSO',value=21459123.4567,weight_pct=8.765432109876,account_weight_pct=5.123456789012,revision=1)]).reindex(columns=w['snapshots'].columns)
+        t=Transport(empty_workspace())
+        self.assertEqual(save_workspace(URL,SECRET,w,'base',transport=t),'saved')
+        self.assertEqual(save_workspace(URL,SECRET,w,'saved',transport=t),'saved')  # the next save is not a conflict
+        restored,_=load_workspace(URL,SECRET,transport=t)
+        self.assertAlmostEqual(float(restored['snapshots'].account_weight_pct.iloc[0]),5.123456789012,places=11)
+
+
 class ErrorDetailTests(unittest.TestCase):
     def test_script_detail_becomes_a_readable_location(self):
         reply={'ok':False,'error':'save_failed_retry','detail':{'stage':'verify','table':'Holdings','row':5,'column':'shares','sent':'number','sheet':'text'}}

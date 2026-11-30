@@ -1,6 +1,7 @@
 """Authenticated Apps Script transport; no secrets in URLs or exception messages."""
 import hashlib
 import json
+import pandas as pd
 import math
 import re
 import requests
@@ -26,7 +27,7 @@ def request(url, secret, action, *, transport=None, **payload):
     if not isinstance(data,dict):raise SheetsError('Sheets 응답 형식이 올바르지 않습니다')
     if not data.get('ok'):
         errors={'unauthorized':'Sheets 시크릿이 일치하지 않습니다',
-            'conflict':'다른 세션 또는 시트에서 자료가 바뀌었습니다. 현재 작업을 백업하고 최신 시트를 다시 읽어 병합하세요',
+            'conflict':'앱이 마지막으로 읽은 뒤 시트가 바뀌었습니다. 브라우저에서 앱을 새로고침해 최신 시트를 불러온 뒤 다시 하세요',
             'busy':'다른 저장이 진행 중입니다. 잠시 후 다시 저장하세요',
             'save_failed_retry':'저장 완료를 확인하지 못했습니다. 같은 작업을 재시도하세요',
             'recovery_required':'이전 저장 복구에 실패했습니다. 시트를 보존하고 운영 문서의 복구 절차를 확인하세요'}
@@ -146,9 +147,11 @@ def save_workspace(url,secret,workspace,token,*,transport=None):
         raise SheetsError('저장 후 시트가 다시 변경되었습니다. 현재 작업을 백업하고 최신 자료를 읽으세요')
     for key in TABLES:
         if key in ('category_targets','evaluations'):continue  # retired tabs (2026-11-28); the new script ignores them
-        # Compare cell texts on the columns sent: loading turns some text back into numbers/booleans, others stay text.
+        # Compare with exactly what was sent (the request payload), not the frame before it was encoded:
+        # encoding may round a long decimal, and that rounded value is what the sheet holds.
         cols=app_names(key,list(sent[key].columns))
-        expected=sent[key].set_axis(cols,axis=1).reset_index(drop=True).astype(object).map(cell_key)
+        rows=[[row.get(c) for c in payload['columns'][key]] for row in payload['tables'][key]]
+        expected=pd.DataFrame(rows,columns=cols,dtype=object).map(cell_key)
         actual=saved[key].reindex(columns=cols).reset_index(drop=True).astype(object).map(cell_key)
         if list(expected.columns)!=list(actual.columns) or not expected.equals(actual):
             raise SheetsError('저장 후 '+key+' 내용이 일치하지 않습니다. 원본 백업을 보존하세요')

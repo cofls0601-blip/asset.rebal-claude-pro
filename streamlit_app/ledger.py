@@ -15,7 +15,8 @@ def empty_workspace():
     return {k:pd.DataFrame(columns=SCHEMAS[k]) for k in TABLES}
 
 def records(frame):
-    return json.loads(frame.to_json(orient='records',date_format='iso',force_ascii=False))
+    # double_precision=15: the default (10 decimals) silently rounded weights like 5.123456789012 → 5.123456789.
+    return json.loads(frame.to_json(orient='records',date_format='iso',force_ascii=False,double_precision=15))
 
 def backup_bytes(workspace,drafts=None):
     return json.dumps({'schema_version':3,'tables':{k:records(workspace[k]) for k in TABLES},'columns':{k:list(workspace[k].columns) for k in TABLES},'drafts':drafts or {}},ensure_ascii=False,allow_nan=False).encode()
