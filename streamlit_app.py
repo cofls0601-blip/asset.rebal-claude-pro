@@ -7,6 +7,24 @@ import hashlib
 import hmac
 import pandas as pd
 import streamlit as st
+import importlib
+import sys
+import streamlit_app as _package
+
+# Streamlit Cloud reruns this file with the new code after a push, but can keep older copies of the
+# streamlit_app/*.py modules in memory (seen 2026-11-28 with checkup, 2026-11-30 with the save check).
+# Reload them, dependencies first, whenever their files differ from what was loaded.
+_MODULES=['data','ledger','ui','tables','performance','manual','template','sheets_sync','orders','rules','checkup','home']
+def _fresh_modules():
+    folder=Path(__file__).with_name('streamlit_app')
+    files={n:hashlib.sha256((folder/f'{n}.py').read_bytes()).hexdigest() for n in _MODULES}
+    loaded=[n for n in _MODULES if 'streamlit_app.'+n in sys.modules]
+    if loaded and getattr(_package,'_files',None)!=files:
+        for n in _MODULES:
+            if 'streamlit_app.'+n in sys.modules:importlib.reload(sys.modules['streamlit_app.'+n])
+    _package._files=files
+_fresh_modules()
+
 from streamlit_app import manual as m
 from streamlit_app import rules
 from streamlit_app import checkup, home, performance, ui
@@ -14,10 +32,10 @@ import plotly.graph_objects as go
 from streamlit_app.orders import apply_fill, plan_orders
 from streamlit_app.data import DataError, load_default_holdings, load_default_strategies, normalize_strategies, to_csv_bytes
 from streamlit_app.ledger import TABLES, empty_workspace, backup_bytes, restore_backup, parse_table
-from streamlit_app.sheets_sync import load_workspace, save_workspace
+from streamlit_app.sheets_sync import SAVE_CHECK, load_workspace, save_workspace
 from streamlit_app.template import apply_template, load_template, mapping_table
 
-APP_VERSION='2.5.1 · 2026-11-30'
+APP_VERSION='2.5.2 · 2026-11-30'
 st.set_page_config(page_title='Rebalance · 자산배분',page_icon='◈',layout='wide')
 st.markdown('<style>'+Path(__file__).with_name('streamlit_app').joinpath('theme.css').read_text()+'</style>',unsafe_allow_html=True)
 
@@ -725,4 +743,4 @@ elif page=='내 자산':
             selected=st.selectbox('내보낼 시트',TABLES,key='export_table');table(st.session_state[selected])
             st.download_button('CSV 다운로드',to_csv_bytes(st.session_state[selected]),selected+'.csv','text/csv')
 
-st.caption(f'앱 버전 {APP_VERSION}')
+st.caption(f'앱 버전 {APP_VERSION} · {SAVE_CHECK}')

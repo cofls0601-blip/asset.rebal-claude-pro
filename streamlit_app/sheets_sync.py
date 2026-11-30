@@ -73,6 +73,8 @@ def app_names(key,columns):
     return [TO_EN.get(key,{}).get(c,c) for c in columns]
 
 
+SAVE_CHECK='저장확인 3'  # shown in the app version line, to see which save code is running
+
 KINDS={'number':'숫자','text':'글자','boolean':'참/거짓','empty':'빈칸'}
 
 
@@ -151,6 +153,7 @@ def save_workspace(url,secret,workspace,token,*,transport=None):
         # encoding may round a long decimal, and that rounded value is what the sheet holds.
         cols=app_names(key,list(sent[key].columns))
         rows=[[row.get(c) for c in payload['columns'][key]] for row in payload['tables'][key]]
+        rows=[r for r in rows if any(cell_key(v)!='' for v in r)]  # the sheet drops blank rows, as the script does
         expected=pd.DataFrame(rows,columns=cols,dtype=object).map(cell_key)
         actual=saved[key].reindex(columns=cols).reset_index(drop=True).astype(object).map(cell_key)
         if list(expected.columns)!=list(actual.columns) or not expected.equals(actual):
