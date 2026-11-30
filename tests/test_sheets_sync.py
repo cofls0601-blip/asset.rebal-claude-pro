@@ -57,7 +57,7 @@ class SheetsTests(unittest.TestCase):
 
     def test_conflict_does_not_overwrite_remote(self):
         transport=Transport(empty_workspace());transport.token='newer'
-        with self.assertRaisesRegex(SheetsError,'다른 세션'):save_workspace(URL,SECRET,ws(run()),'base',transport=transport)
+        with self.assertRaisesRegex(SheetsError,'시트가 바뀌었습니다'):save_workspace(URL,SECRET,ws(run()),'base',transport=transport)
         self.assertIsNone(transport.last)
 
     def test_csv_leading_zero_and_literal_search(self):
