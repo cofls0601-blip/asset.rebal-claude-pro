@@ -191,4 +191,29 @@ class UITests(unittest.TestCase):
    next(b for b in at.sidebar.button if b.label=='Sheets에 저장').click().run()
    self.assertTrue(any('Sheets 저장 실패' in x.value for x in at.error))
 
+ def test_stale_signal_price_warns_on_rebalancing(self):
+  import json
+  import streamlit as st
+  from streamlit_app.data import normalize_strategies
+  st.cache_data.clear();self.addCleanup(st.cache_data.clear)
+  at=self.start()
+  rows=[('ISA','ISA','225040','TIGER 미국S&P500레버리지(합성 H)','KR',0.),('ISA','ISA','153130','KODEX 단기채권','KR',10.),('ISA','ISA','CASH','현금','KR',0.)]
+  h=pd.DataFrame([dict(strategy=c,account=a,ticker=t,name=n,market=mk,category='현금' if t in ('CASH','153130') else '선진국 주식',
+                       role='레버리지' if t=='225040' else '',target_pct=0.,shares=q) for c,a,t,n,mk,q in rows])
+  at.session_state['holdings']=m.validate_holdings(h)
+  at.session_state['strategies']=normalize_strategies(pd.DataFrame([dict(code='ISA',account='ISA',rule='',
+                                    params_json=json.dumps({'mode':'trend','signal':'SPY','cash':'153130'}))]))
+  def fetch(t,market,d,adjusted=False):
+   end=pd.Timestamp(d)
+   if t=='SPY':end=end-pd.offsets.BDay(1)  # US close for the 기준일 not in yet
+   idx=pd.bdate_range(end=end,periods=300)
+   return pd.Series(100.,index=idx)
+  with patch.object(m,'fetch_prices',side_effect=fetch):
+   at.radio(key='page').set_value('월말 리밸런싱').run();self.assertFalse(at.exception)
+   day=pd.Timestamp(at.session_state['rebal_date'])
+   if day.weekday()>=5:self.skipTest('기준일이 주말이면 기대 날짜 계산이 달라짐')
+   self.assertTrue(any('기준일보다 오래된 가격' in w.value and 'SPY' in w.value for w in at.warning))
+   self.click(at,'판정 보기')
+   self.assertTrue(any('기준일보다 오래된 가격' in w.value for w in at.warning))
+
 if __name__=='__main__':unittest.main()

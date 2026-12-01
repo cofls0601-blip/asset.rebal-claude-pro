@@ -42,7 +42,7 @@ def cash_of(sub,params):
 
 def decision(code,status,headline,evidence=None,targets=None,current=None,notes=None):
     changed=targets is not None and current is not None and any(abs(targets[t]-current.get(t,0.))>.005 for t in targets)
-    return dict(code=code,status=status,headline=headline,evidence=evidence or [],targets=targets,current=current,changed=changed,notes=notes or [])
+    return dict(code=code,status=status,headline=headline,evidence=evidence or [],targets=targets,current=current,changed=changed,notes=notes or [],stale=[])
 
 
 def drawdown(series,day):
@@ -334,9 +334,50 @@ def with_side_roles(check,code,sub,day,fetch,p):
     return decision(code,d['status'],head,d['evidence'],targets,current,d['notes'])
 
 
+# ------------------------------------------------------------------ stale prices (2026-12-01)
+# Yahoo can lack a US ETF's last close the next morning in Korea, and clean() accepts prices up to
+# 7 days old, so a judgment could silently use the previous trading day (11-30 rehearsal: ISA flipped).
+CLOSED={'KR':{(1,1),(12,25),(12,31)},'US':{(1,1),(12,25)}}  # fixed closures besides weekends
+
+
+def expected_close(day,market):
+    """Last trading day on or before day (weekends and fixed closures only; other holidays are not known)."""
+    d=pd.Timestamp(day).normalize()
+    while d.weekday()>=5 or (d.month,d.day) in CLOSED.get(market,set()):d-=pd.Timedelta(days=1)
+    return d
+
+
+def last_date(series,day):
+    try:
+        s=pd.to_numeric(series,errors='coerce').dropna()
+        idx=pd.to_datetime(s.index,utc=True).tz_localize(None).normalize()
+        idx=idx[idx<=pd.Timestamp(day)]
+        return idx.max() if len(idx) else None
+    except Exception:return None
+
+
+def stale_prices(seen,day):
+    """[(ticker, market, last date)] → [{'종목','가격 날짜','기준'}] for prices older than the expected close."""
+    out={}
+    for t,mk,last in seen:
+        if last is None or pd.isna(last) or t=='CASH':continue
+        want=expected_close(day,mk)
+        if pd.Timestamp(last)<want:out[(t,mk)]={'종목':t,'가격 날짜':f'{pd.Timestamp(last):%m-%d}','기준':f'{want:%m-%d}'}
+    return list(out.values())
+
+
+def stale_message(items):
+    if not items:return ''
+    parts=', '.join(f'{i["종목"]} {i["가격 날짜"]}' for i in items)
+    return (f'기준일보다 오래된 가격으로 판정했어요: {parts} (기대 {items[0]["기준"]}). '
+            '미국 종목은 다음 날 오후(한국 시간)에야 들어오는 경우가 많아요. 그날이 휴장일이 아니었다면 가격이 다 들어온 뒤 다시 판정하세요.')
+
+
 def evaluate(view,day,fetch,strategies=None):
-    """Return one decision per strategy, judged strategies first in checklist order."""
+    """Return one decision per strategy, judged strategies first in checklist order.
+    Each decision carries 'stale': prices it used that are older than the 기준일's expected close."""
     out=[];params=strategy_params(strategies)
+    from streamlit_app.manual import market_of
     for code,sub in view.groupby('strategy',sort=False):
         p=params.get(code,{})
         if code=='KSP' and p.get('mode')!='kr_half':
@@ -350,7 +391,15 @@ def evaluate(view,day,fetch,strategies=None):
             elif code=='ISA' and p.get('mode')=='trend':rule=lambda s,d,f,q,c=code:check_trend(c,s,d,f,q)
             elif code in LADDERS:rule=lambda s,d,f,q,c=code:check_ladder(c,s,d,f,q)
             else:rule=check_gsm if code=='GSM' else check_laa
-            d=with_side_roles(rule,code,sub,day,fetch,p)
+            seen=[]
+            def tracked(t,mk,dd,*a,**k):
+                series=fetch(t,mk,dd,*a,**k);seen.append((t,mk,last_date(series,dd)));return series
+            d=with_side_roles(rule,code,sub,day,tracked,p)
+            if 'price_date' in sub:
+                for r in sub.itertuples():
+                    if r.ticker!='CASH' and str(r.price_date or '').strip() not in ('','nan','NaT','None'):
+                        seen.append((r.ticker,market_of(r.ticker,getattr(r,'market','KR')),pd.Timestamp(str(r.price_date))))
+            d['stale']=stale_prices(seen,day)
             out.append(d)
         except Exception as e:out.append(decision(code,'계산 불가',str(e)))
     return sorted(out,key=lambda d:ORDER.index(d['code']) if d['code'] in ORDER else len(ORDER))

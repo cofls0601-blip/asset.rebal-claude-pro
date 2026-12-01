@@ -198,3 +198,44 @@ class KrHalfTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StalePriceTests(unittest.TestCase):
+    """2026-11-30 rehearsal: SPY had only the 11-27 close the next morning, and ISA flipped once 11-30 arrived."""
+
+    def test_expected_close_skips_weekends_and_fixed_closures(self):
+        self.assertEqual(r.expected_close(date(2026, 11, 30), 'US'), pd.Timestamp('2026-11-30'))
+        self.assertEqual(r.expected_close(date(2026, 11, 29), 'US'), pd.Timestamp('2026-11-27'))  # Sunday
+        self.assertEqual(r.expected_close(date(2026, 12, 31), 'KR'), pd.Timestamp('2026-12-30'))  # KRX closed
+        self.assertEqual(r.expected_close(date(2026, 12, 31), 'US'), pd.Timestamp('2026-12-31'))
+
+    def isa_view(self):
+        rows = [('225040', 'TIGER 미국S&P500레버리지(합성 H)', '레버리지', 0.), ('153130', 'KODEX 단기채권', '현금', 100.), ('CASH', '현금', '현금', 0.)]
+        v = pd.DataFrame([dict(ticker=t, name=n, role=ro, close=1., sma10=None, return12=None, weight=w, target_pct=0.,
+                               market='KR', price_date='2026-11-30') for t, n, ro, w in rows])
+        v.insert(0, 'strategy', 'ISA')
+        return v
+
+    def strategies(self):
+        import json
+        return pd.DataFrame([dict(code='ISA', params_json=json.dumps(dict(mode='trend', signal='SPY', cash='153130')))])
+
+    def spy_until(self, last):
+        idx = pd.bdate_range(end=pd.Timestamp(last), periods=300)
+        return lambda t, m, d: pd.Series(100., index=idx)
+
+    def test_signal_price_older_than_month_end_is_flagged(self):
+        d = r.evaluate(self.isa_view(), date(2026, 11, 30), self.spy_until('2026-11-27'), self.strategies())[0]
+        self.assertEqual(d['status'], '판정')
+        self.assertEqual(d['stale'], [{'종목': 'SPY', '가격 날짜': '11-27', '기준': '11-30'}])
+        self.assertIn('SPY 11-27', r.stale_message(d['stale']))
+
+    def test_fresh_prices_have_no_warning(self):
+        d = r.evaluate(self.isa_view(), date(2026, 11, 30), self.spy_until('2026-11-30'), self.strategies())[0]
+        self.assertEqual(d['stale'], [])
+
+    def test_holding_price_date_is_checked_too(self):
+        v = self.isa_view()
+        v.loc[v.ticker.eq('225040'), 'price_date'] = '2026-11-27'
+        d = r.evaluate(v, date(2026, 11, 30), self.spy_until('2026-11-30'), self.strategies())[0]
+        self.assertEqual([i['종목'] for i in d['stale']], ['225040'])

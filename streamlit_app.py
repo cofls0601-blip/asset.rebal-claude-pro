@@ -35,7 +35,7 @@ from streamlit_app.ledger import TABLES, empty_workspace, backup_bytes, restore_
 from streamlit_app.sheets_sync import SAVE_CHECK, load_workspace, save_workspace
 from streamlit_app.template import apply_template, load_template, mapping_table
 
-APP_VERSION='2.5.3 · 2026-11-30'
+APP_VERSION='2.6.0 · 2026-12-01'
 st.set_page_config(page_title='Rebalance · 자산배분',page_icon='◈',layout='wide')
 st.markdown('<style>'+Path(__file__).with_name('streamlit_app').joinpath('theme.css').read_text()+'</style>',unsafe_allow_html=True)
 
@@ -329,6 +329,8 @@ elif page=='월말 리밸런싱' and view is not None:
         status=ui.tag('완료','same') if ok.all() else ui.tag(f'{int((~ok).sum())}개 못 불러옴','bad')
         st.markdown(ui.card(f'<div class="ds-link"><h2>가격 불러오기</h2>{status}</div><div class="ds-assets ds-lines" style="grid-template-columns:1fr"><ul>{rows}</ul></div>'),unsafe_allow_html=True)
         for error in result['errors']:st.warning(error)
+        stale_all=list({(i['종목'],i['가격 날짜']):i for d in decisions for i in d.get('stale',[])}.values())
+        if stale_all:st.warning(rules.stale_message(stale_all))
         chips=' '.join(ui.chip(d['code']) for d in decisions) or '없음'
         judged_codes={d['code'] for d in decisions};rest=[c for c in dict.fromkeys(view.strategy) if c not in judged_codes]
         note=' · '.join(([f'KSP는 2027부터'] if 'KSP' in rest else [])+([f'{"·".join(c for c in rest if c!="KSP")}는 보유만'] if [c for c in rest if c!='KSP'] else []))
@@ -338,6 +340,8 @@ elif page=='월말 리밸런싱' and view is not None:
     elif step==2:
         n=len(todo)
         st.markdown(f'<h2 class="ds-h1">{"이번 달 할 일 "+str(n)+"개" if n else "이번 달 할 일 없음"}</h2><p class="ds-cap">{len(decisions)}개 계좌 판정 · {len(same)}개는 그대로</p>',unsafe_allow_html=True)
+        stale_all=list({(i['종목'],i['가격 날짜']):i for d in decisions for i in d.get('stale',[])}.values())
+        if stale_all:st.warning(rules.stale_message(stale_all))
         picked={}
         for k,d in enumerate(todo,1):
             sub=view[view.strategy.eq(d['code'])];orders,notes=plan_orders(sub,d['targets'],bool(fractional.get(d['code'],False)))
@@ -354,10 +358,12 @@ elif page=='월말 리밸런싱' and view is not None:
             with st.container(key=f'judge_{d["code"]}'):
                 st.markdown(f'<div class="ds-link"><span>{ui.chip(d["code"])} <b style="display:inline;font-size:17px">{escape(name_of.get(d["code"],d["code"]))}</b></span><span class="ds-label">{k}/{n}</span></div>'
                             f'{ui.headline(d["headline"])}{moves}{lines}{left}{evidence}',unsafe_allow_html=True)
+                if d.get('stale'):st.warning('가격 확인 필요: '+', '.join(f'{i["종목"]} {i["가격 날짜"]}(기대 {i["기준"]})' for i in d['stale']))
                 picked[d['code']]=(st.checkbox('이 계좌 진행',value=True,key='go'+d['code']),d['targets'])
         for d in blocked:st.error(f'{d["code"]} {name_of.get(d["code"],"")}: 계산 불가 · {d["headline"]}')
         if same:
-            rows=''.join(f'<li><span>{ui.pale_chip(d["code"])} 그대로</span><small class="ds-label">{escape(d["headline"].split("→")[0].strip())} · 유지</small></li>' for d in same)
+            rows=''.join(f'<li><span>{ui.pale_chip(d["code"])} 그대로</span><small class="ds-label">{escape(d["headline"].split("→")[0].strip())} · 유지'
+                         +(f' · 가격 확인 필요({escape(", ".join(i["종목"] for i in d["stale"]))})' if d.get('stale') else '')+'</small></li>' for d in same)
             st.markdown(ui.card(f'<div class="ds-assets ds-same" style="grid-template-columns:1fr"><ul>{rows}</ul></div>'),unsafe_allow_html=True)
         go=[c for c,(g,_) in picked.items() if g]
         if nav(1,f'체결하러 가기 ({len(go)}개 계좌)' if picked else '바로 마감',None,'s2'):
