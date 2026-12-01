@@ -103,7 +103,8 @@ class UITests(unittest.TestCase):
                        role='레버리지' if t=='225040' else '',target_pct=0.,shares=q) for c,a,t,n,mk,q in rows])
   at.session_state['holdings']=m.validate_holdings(h)
   params={'DAA':{},'ISA':{'mode':'trend','signal':'SPY','cash':'153130'},
-          'KSP':{'mode':'kr_half','kr_share':50,'signal':'069500','spx':'SPY','month':12,'max_pct':30,'start':'2027-01'}}
+          # yearly rebalance month set away from today's month, so the screen shows 「그대로」 whatever the date
+          'KSP':{'mode':'kr_half','kr_share':50,'signal':'069500','spx':'SPY','month':(date.today().month+5)%12+1,'max_pct':30,'start':'2000-01'}}
   at.session_state['strategies']=normalize_strategies(pd.DataFrame([dict(code=c,account=a,rule='',params_json=json.dumps(p))
                                                                     for (c,p),a in zip(params.items(),['과세 연금저축','ISA','일반계좌 1'])]))
   growth={'133690':.30,'360750':.20,'411060':.15,'195970':.02,'195980':.05,'308620':.01,'476760':-.05,'153130':.03,
